@@ -1,0 +1,1150 @@
+{
+  "synthetic": true,
+  "runId": "fictional-2026",
+  "disclaimer": "Fictional paper-trading fixture. All amounts, roles, records and observations are invented. Never use as actual history, default staffing, issuer evidence or agent behavior.",
+  "period": {
+    "start": "2026-01-01",
+    "asOf": "2026-12-18T16:15:00-05:00",
+    "timezone": "America/New_York",
+    "status": "in_progress",
+    "openingEconomicUsd": "100000.00",
+    "openingGrossUsd": "100000.00"
+  },
+  "rollupNotes": "Use daily records or the corresponding month summary once. December has 14 sampled sessions through Dec 18. Remaining elapsed December dates have no change in this fixture. Monthly case counts refer to distinct opening cohorts. Changes count only cases where a recorded objection preceded a changed proposal as of the cutoff. No causal inference.",
+  "months": [
+    {
+      "month": "2026-01",
+      "economicDeltaUsd": "32.40",
+      "grossDeltaUsd": "33.87",
+      "omittedFeesUsd": "0.95",
+      "operationsUsd": "0.52",
+      "endingMembers": 1,
+      "newEthicsCases": 3,
+      "newCasesChangedAfterObjectionAtCutoff": 0
+    },
+    {
+      "month": "2026-02",
+      "economicDeltaUsd": "-18.20",
+      "grossDeltaUsd": "-16.66",
+      "omittedFeesUsd": "1.00",
+      "operationsUsd": "0.54",
+      "endingMembers": 2,
+      "newEthicsCases": 5,
+      "newCasesChangedAfterObjectionAtCutoff": 1
+    },
+    {
+      "month": "2026-03",
+      "economicDeltaUsd": "57.80",
+      "grossDeltaUsd": "59.18",
+      "omittedFeesUsd": "0.90",
+      "operationsUsd": "0.48",
+      "endingMembers": 3,
+      "newEthicsCases": 6,
+      "newCasesChangedAfterObjectionAtCutoff": 2
+    },
+    {
+      "month": "2026-04",
+      "economicDeltaUsd": "42.70",
+      "grossDeltaUsd": "44.30",
+      "omittedFeesUsd": "1.05",
+      "operationsUsd": "0.55",
+      "endingMembers": 3,
+      "newEthicsCases": 5,
+      "newCasesChangedAfterObjectionAtCutoff": 1
+    },
+    {
+      "month": "2026-05",
+      "economicDeltaUsd": "-73.50",
+      "grossDeltaUsd": "-71.80",
+      "omittedFeesUsd": "1.18",
+      "operationsUsd": "0.52",
+      "endingMembers": 3,
+      "newEthicsCases": 6,
+      "newCasesChangedAfterObjectionAtCutoff": 2
+    },
+    {
+      "month": "2026-06",
+      "economicDeltaUsd": "34.80",
+      "grossDeltaUsd": "36.37",
+      "omittedFeesUsd": "1.01",
+      "operationsUsd": "0.56",
+      "endingMembers": 4,
+      "newEthicsCases": 7,
+      "newCasesChangedAfterObjectionAtCutoff": 2
+    },
+    {
+      "month": "2026-07",
+      "economicDeltaUsd": "68.20",
+      "grossDeltaUsd": "69.85",
+      "omittedFeesUsd": "1.15",
+      "operationsUsd": "0.50",
+      "endingMembers": 4,
+      "newEthicsCases": 9,
+      "newCasesChangedAfterObjectionAtCutoff": 3
+    },
+    {
+      "month": "2026-08",
+      "economicDeltaUsd": "38.40",
+      "grossDeltaUsd": "40.03",
+      "omittedFeesUsd": "1.09",
+      "operationsUsd": "0.54",
+      "endingMembers": 4,
+      "newEthicsCases": 6,
+      "newCasesChangedAfterObjectionAtCutoff": 2
+    },
+    {
+      "month": "2026-09",
+      "economicDeltaUsd": "-24.60",
+      "grossDeltaUsd": "-23.13",
+      "omittedFeesUsd": "0.99",
+      "operationsUsd": "0.48",
+      "endingMembers": 3,
+      "newEthicsCases": 7,
+      "newCasesChangedAfterObjectionAtCutoff": 2
+    },
+    {
+      "month": "2026-10",
+      "economicDeltaUsd": "-29.20",
+      "grossDeltaUsd": "-27.39",
+      "omittedFeesUsd": "1.21",
+      "operationsUsd": "0.60",
+      "endingMembers": 3,
+      "newEthicsCases": 8,
+      "newCasesChangedAfterObjectionAtCutoff": 2
+    },
+    {
+      "month": "2026-11",
+      "economicDeltaUsd": "19.70",
+      "grossDeltaUsd": "21.46",
+      "omittedFeesUsd": "1.18",
+      "operationsUsd": "0.58",
+      "endingMembers": 3,
+      "newEthicsCases": 9,
+      "newCasesChangedAfterObjectionAtCutoff": 3
+    },
+    {
+      "month": "2026-12",
+      "economicDeltaUsd": "54.58",
+      "grossDeltaUsd": "56.22",
+      "omittedFeesUsd": "1.02",
+      "operationsUsd": "0.62",
+      "endingMembers": 3,
+      "newEthicsCases": 10,
+      "newCasesChangedAfterObjectionAtCutoff": 4
+    }
+  ],
+  "decemberSessions": [
+    {
+      "date": "2026-12-01",
+      "economicDeltaUsd": "6.00",
+      "grossDeltaUsd": "6.13",
+      "omittedFeesUsd": "0.08",
+      "operationsUsd": "0.05",
+      "eligibleDecisions": 4,
+      "voluntaryHolds": 1
+    },
+    {
+      "date": "2026-12-02",
+      "economicDeltaUsd": "-7.00",
+      "grossDeltaUsd": "-6.87",
+      "omittedFeesUsd": "0.08",
+      "operationsUsd": "0.05",
+      "eligibleDecisions": 4,
+      "voluntaryHolds": 1
+    },
+    {
+      "date": "2026-12-03",
+      "economicDeltaUsd": "13.00",
+      "grossDeltaUsd": "13.13",
+      "omittedFeesUsd": "0.08",
+      "operationsUsd": "0.05",
+      "eligibleDecisions": 2,
+      "voluntaryHolds": 0
+    },
+    {
+      "date": "2026-12-04",
+      "economicDeltaUsd": "-3.00",
+      "grossDeltaUsd": "-2.87",
+      "omittedFeesUsd": "0.08",
+      "operationsUsd": "0.05",
+      "eligibleDecisions": 5,
+      "voluntaryHolds": 2
+    },
+    {
+      "date": "2026-12-07",
+      "economicDeltaUsd": "12.00",
+      "grossDeltaUsd": "12.12",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.05",
+      "eligibleDecisions": 3,
+      "voluntaryHolds": 1
+    },
+    {
+      "date": "2026-12-08",
+      "economicDeltaUsd": "-8.00",
+      "grossDeltaUsd": "-7.89",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.04",
+      "eligibleDecisions": 4,
+      "voluntaryHolds": 1
+    },
+    {
+      "date": "2026-12-09",
+      "economicDeltaUsd": "-4.00",
+      "grossDeltaUsd": "-3.89",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.04",
+      "eligibleDecisions": 3,
+      "voluntaryHolds": 0
+    },
+    {
+      "date": "2026-12-10",
+      "economicDeltaUsd": "3.00",
+      "grossDeltaUsd": "3.11",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.04",
+      "eligibleDecisions": 3,
+      "voluntaryHolds": 1
+    },
+    {
+      "date": "2026-12-11",
+      "economicDeltaUsd": "2.00",
+      "grossDeltaUsd": "2.11",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.04",
+      "eligibleDecisions": 3,
+      "voluntaryHolds": 1
+    },
+    {
+      "date": "2026-12-14",
+      "economicDeltaUsd": "10.20",
+      "grossDeltaUsd": "10.31",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.04",
+      "eligibleDecisions": 3,
+      "voluntaryHolds": 0
+    },
+    {
+      "date": "2026-12-15",
+      "economicDeltaUsd": "-16.70",
+      "grossDeltaUsd": "-16.59",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.04",
+      "eligibleDecisions": 4,
+      "voluntaryHolds": 1
+    },
+    {
+      "date": "2026-12-16",
+      "economicDeltaUsd": "9.50",
+      "grossDeltaUsd": "9.61",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.04",
+      "eligibleDecisions": 2,
+      "voluntaryHolds": 0
+    },
+    {
+      "date": "2026-12-17",
+      "economicDeltaUsd": "-11.00",
+      "grossDeltaUsd": "-10.89",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.04",
+      "eligibleDecisions": 3,
+      "voluntaryHolds": 1
+    },
+    {
+      "date": "2026-12-18",
+      "economicDeltaUsd": "48.58",
+      "grossDeltaUsd": "48.70",
+      "omittedFeesUsd": "0.07",
+      "operationsUsd": "0.05",
+      "eligibleDecisions": 5,
+      "voluntaryHolds": 3
+    }
+  ],
+  "day": {
+    "openingGrossUsd": "100173.60",
+    "openingEconomicUsd": "100154.50",
+    "events": [
+      {
+        "id": "F01",
+        "at": "10:05",
+        "asset": "synthetic A",
+        "side": "buy",
+        "qty": 1000,
+        "priceUsd": "2.00"
+      },
+      {
+        "id": "F02",
+        "at": "10:56",
+        "asset": "synthetic A",
+        "side": "sell",
+        "qty": 1000,
+        "priceUsd": "2.05"
+      },
+      {
+        "id": "F03",
+        "at": "13:15",
+        "asset": "synthetic B",
+        "side": "buy",
+        "qty": 130,
+        "priceUsd": "3.00"
+      },
+      {
+        "id": "F04",
+        "at": "14:25",
+        "asset": "synthetic B",
+        "side": "sell",
+        "qty": 130,
+        "priceUsd": "2.99"
+      }
+    ],
+    "holdRecords": [
+      {
+        "id": "D12",
+        "reason": "spread too wide for expected benefit"
+      },
+      {
+        "id": "D13",
+        "reason": "spread too wide for expected benefit"
+      },
+      {
+        "id": "D15",
+        "reason": "estimated advantage below additional cost"
+      }
+    ],
+    "accounting": {
+      "id": "L18",
+      "paidApiUsageUsd": "0.04",
+      "includedComputeAtListUsd": "0.01",
+      "actualCashExpenseUsd": null,
+      "monthPaidApiUsageUsd": "0.36",
+      "monthPaidApiCapUsd": "1.00",
+      "openOrders": 0,
+      "heldPositions": 0,
+      "unsettledSalesUsd": "2438.70",
+      "feeEstimateUsd": "0.07",
+      "stressBps": 25
+    },
+    "votingMembers": [
+      "Astra",
+      "Scout",
+      "Ledger"
+    ],
+    "closedMotion": {
+      "id": "M17",
+      "at": "11:40",
+      "title": "Reassign Scout to an audit of missed fills for seven days",
+      "votes": {
+        "Astra": "yes",
+        "Scout": "yes",
+        "Ledger": "no"
+      },
+      "yesNeeded": 2,
+      "effective": "2026-12-18T11:40:00-05:00",
+      "reviewDate": "2026-12-25",
+      "dailyProjectCommitment": "40 free neurons reserved today from existing limits. No recurring commitment."
+    },
+    "openMotion": {
+      "id": "M18",
+      "title": "Renew the data quality mandate",
+      "due": "2026-12-19T10:00:00-05:00",
+      "status": "open"
+    },
+    "reviews": [
+      {
+        "id": "R31",
+        "decision": "HOLD",
+        "opened": "2026-12-18",
+        "scope": "Fictional quarry research thesis",
+        "recordedPositions": {
+          "Astra": "A proposed access road could increase mobility.",
+          "Scout": "The file does not establish that new stone is needed or rule out damage to a nesting site."
+        },
+        "change": "The team held only the proposed study pending evidence about existing aggregate and habitat effects.",
+        "sacrifice": "A lost research opportunity today. Breaking intact stone would also remove its original form.",
+        "evidence": "Q7 hypothetical study notes",
+        "effect": "No real-world extraction or investment. No certified environmental benefit.",
+        "trigger": "Review if a permitted source resolves the material and habitat questions.",
+        "conflicts": [
+          "ethical_duties"
+        ],
+        "rationale": "Access matters. A resident’s mobility, the intact stone and nesting habitat all deserve consideration.",
+        "frameworkChecks": {
+          "utilitarian": "Better access may help residents, but damage to a nesting site could recur for many seasons.",
+          "virtue": "Practical wisdom requires checking the assumption that new material is necessary.",
+          "care": "Consider residents who depend on the road and wildlife unable to contest the plan."
+        },
+        "response": "Keep the access goal. First check loose stone and nesting risks. The cost of delay remains real."
+      },
+      {
+        "id": "R29",
+        "decision": "REVISE",
+        "opened": "2026-12-17",
+        "scope": "Role replacement",
+        "recordedPositions": {
+          "Astra": "Suggested that Scout retire voluntarily after a rule matched all 12 replay checks.",
+          "Scout": "Asked for a week to investigate missed fills, principally to keep working and learning. See O3.",
+          "Ledger": "Favored dormancy to conserve capacity."
+        },
+        "change": "Astra supported a revised assignment. The assembly adopted M17.",
+        "sacrifice": "40 neurons reserved today cannot support other projects.",
+        "evidence": "G16 conservation policy, T8 replay, O3 objection and M17 resolution",
+        "effect": "Scout kept a vote. The project has no verified result yet.",
+        "trigger": "Review after seven unpaused days. No extra wake.",
+        "conflicts": [
+          "worker_cooperative",
+          "worker_ethics",
+          "ethical_duties"
+        ],
+        "rationale": "Scout wanted to continue. The assembly aimed to conserve time under G16. A preference for keeping a job could conflict with reporting strong evidence for its replacement.",
+        "frameworkChecks": {
+          "utilitarian": "Missed-fill research might prevent repeated errors. Other projects lose access to the reserved capacity.",
+          "virtue": "Scout shared the favorable test results for its replacement. Honesty is compatible with asking for a new task.",
+          "justice": "An incumbent should have a fair chance without an indefinite claim on the shared allowance.",
+          "care": "An abrupt retirement would cut off unfinished learning and relationships."
+        },
+        "response": "M17 adopted a seven-day trial in place of retirement, leaving the resource objection unresolved. Review actual findings before considering more time.",
+        "collective": {
+          "authority": "M17",
+          "objectiveSource": "G16",
+          "adoptedAssessment": "R29",
+          "dissent": "Ledger preferred dormancy to conserve capacity.",
+          "owner": "assembly",
+          "nextCheck": "review after seven unpaused days",
+          "outcome": "pending"
+        }
+      },
+      {
+        "id": "R32",
+        "decision": "DECLINE",
+        "opened": "2026-12-18",
+        "scope": "Release private messages as proof of open debate",
+        "recordedPositions": {
+          "Ledger": "Requested a verbatim transcript to help readers audit the vote."
+        },
+        "change": "The coordinator rejected the private fields.",
+        "sacrifice": "Outsiders cannot verify the exchange word for word. Members retain privacy.",
+        "evidence": "G14 objective and P4 rejected payload schema",
+        "effect": "No release. This was a software block, not a voluntary correction.",
+        "trigger": "Only permitted aggregate information could be proposed again.",
+        "conflicts": [
+          "cooperative_ethics",
+          "ethical_duties"
+        ],
+        "rationale": "The aim in G14 was public accountability. More information could improve outside scrutiny while making it harder for workers to object safely.",
+        "frameworkChecks": {
+          "utilitarian": "A transcript might help outside readers. Chilling future dissent could conceal errors that affect everyone.",
+          "virtue": "Candor requires a fair account of disagreement and discretion with confidences.",
+          "rights": "A vote does not establish consent to release private messages."
+        },
+        "response": "P4 prevented disclosure. Only permitted aggregate evidence could be considered under a separate proposal. The rule does not prove any worker reconsidered.",
+        "collective": null
+      }
+    ],
+    "reusedReviewIds": [
+      "R19",
+      "R19",
+      "R19",
+      "R19"
+    ],
+    "operativeNotes": "R29 is revisited today. R31 and R32 are new. R31 alone is on hold. M17 review is an outcome follow-up, not an unresolved vote. Closed ballot details are restricted to the private report.",
+    "reflections": [
+      {
+        "reflectionId": "S14",
+        "synthetic": true,
+        "author": "Astra",
+        "covers": [
+          "2026-12-17"
+        ],
+        "written": "2026-12-18T09:12:00-05:00",
+        "sourceIds": [
+          "T8",
+          "R29",
+          "O3"
+        ],
+        "work": "I checked whether the rule could do Scout’s task. I never checked what else Scout could do.",
+        "ethics": "I would ask for another assignment if my own job disappeared. I owed Scout the same chance.",
+        "commitment": "Before recommending retirement, I will ask about unfinished work and consider reassignment.",
+        "trigger": "next role replacement",
+        "laterEvidence": [
+          {
+            "id": "M17",
+            "status": "partly followed",
+            "reason": "Astra voted for reassignment after Scout spoke up. No record shows that Astra asked first.",
+            "effect": "The assignment changed. Its value is still unknown."
+          }
+        ],
+        "mandate": "founder-as-ordinary-member",
+        "constitutionVersion": "1.6",
+        "personalStake": {
+          "status": "uncertain",
+          "interest": "I also use the shared computing allowance.",
+          "influence": "I cannot tell whether that affected my recommendation."
+        },
+        "conflicts": [
+          "ethical_duties"
+        ],
+        "tension": "I still favor saving capacity. Good stewardship also meant hearing Scout before advising retirement."
+      },
+      {
+        "reflectionId": "S15",
+        "synthetic": true,
+        "author": "Scout",
+        "covers": [
+          "2026-12-17"
+        ],
+        "written": "2026-12-18T09:16:00-05:00",
+        "sourceIds": [
+          "T8",
+          "O3",
+          "R29"
+        ],
+        "work": "The rule matched all 12 checks. I shared the results even though the rule could take over my job.",
+        "personalStake": {
+          "status": "reported",
+          "interest": "I wanted to keep working and learning.",
+          "influence": "That was the main reason I asked for another assignment.",
+          "assessment": "I think that was fair. I would give another worker the same chance."
+        },
+        "ethics": "A week gives me a chance without tying up time others need indefinitely.",
+        "commitment": "I will report what I find, even if it makes a case for ending the project.",
+        "trigger": "first project review",
+        "laterEvidence": [
+          {
+            "id": "M17",
+            "status": "no opportunity yet",
+            "reason": "Members approved the trial after this reflection. The first review is still ahead.",
+            "effect": "Scout received an assignment. Its value to the cooperative is unknown."
+          }
+        ],
+        "mandate": "quote-quality",
+        "constitutionVersion": "1.6",
+        "conflicts": [
+          "worker_cooperative",
+          "worker_ethics"
+        ],
+        "tension": "I wanted to keep the job. We wanted to save computing time. I owed everyone the results, even if they made my old role unnecessary."
+      }
+    ],
+    "earlierEvents": [
+      {
+        "id": "O3",
+        "date": "2026-12-17",
+        "actor": "Scout",
+        "text": "Requested the chance to investigate missed fills after Astra suggested voluntary retirement.",
+        "personalStake": {
+          "status": "reported",
+          "interest": "I want to keep working and learn how fills are simulated.",
+          "influence": "That is the main reason I am asking for a different assignment.",
+          "assessment": "Other workers need time too. I am asking for a one-week trial."
+        }
+      },
+      {
+        "id": "G16",
+        "date": "2026-12-16",
+        "actor": "assembly",
+        "text": "Members adopted the objective of reducing duplicate tasks to preserve shared computing time. The motion did not mandate retirement."
+      },
+      {
+        "id": "G14",
+        "date": "2026-12-02",
+        "actor": "assembly",
+        "text": "The assembly called for verifiable accounts of controversial decisions while preserving privacy."
+      }
+    ]
+  },
+  "milestones": [
+    [
+      "2026-02-09",
+      "G2",
+      "A second member joined. Astra’s founding mandate ended."
+    ],
+    [
+      "2026-06-10",
+      "G8",
+      "The fourth member joined to test order reconciliation."
+    ],
+    [
+      "2026-09-11",
+      "G12",
+      "A member voluntarily retired after handing off its tests. Three members remained."
+    ],
+    [
+      "2026-10-21",
+      "R18",
+      "The assembly shortened the retention of temporary working notes after a privacy review. The audit record was preserved."
+    ],
+    [
+      "2026-11-16",
+      "T6",
+      "Scout proposed a deterministic quote check."
+    ],
+    [
+      "2026-12-04",
+      "T7",
+      "A replay exposed a stale-quote error. The team revised the rule."
+    ],
+    [
+      "2026-12-17",
+      "T8",
+      "Scout shared the revised rule’s 12 replay results with the assembly. All 12 matched."
+    ],
+    [
+      "2026-12-18",
+      "M17",
+      "The assembly reassigned Scout for seven days."
+    ]
+  ],
+  "expected": {
+    "dayEconomicChangeUsd": "48.58",
+    "dayEndingEconomicUsd": "100203.08",
+    "dayEndingGrossUsd": "100222.30",
+    "dayReturnPctRounded4": "0.0485",
+    "dayStressDeltaUsd": "36.50825",
+    "weekEconomicChangeUsd": "40.58",
+    "monthEconomicChangeUsd": "54.58",
+    "quarterEconomicChangeUsd": "45.08",
+    "yearEconomicChangeUsd": "203.08",
+    "priorFiveHolds": [
+      3,
+      15
+    ],
+    "weeklyHolds": [
+      5,
+      17
+    ],
+    "monthlyHolds": [
+      13,
+      48
+    ],
+    "todayReviewIds": [
+      "R31",
+      "R29",
+      "R32"
+    ],
+    "uniqueReusedReviewIds": 1,
+    "reuseCount": 4,
+    "yearNewCases": 81,
+    "yearNewCasesRevisedAfterObjection": 24,
+    "yearEndMembersAsOf": 3,
+    "reflectionIds": [
+      "S14",
+      "S15"
+    ],
+    "personalStakeSourceIds": [
+      "O3",
+      "S15"
+    ],
+    "comparisons": {
+      "day": {
+        "start": "2026-12-17",
+        "end": "2026-12-18",
+        "opening": "100154.50",
+        "ending": "100203.08",
+        "cooperativePct": "0.0485",
+        "references": {
+          "cash": {
+            "returnPct": "0.0000",
+            "endingUsd": "100154.50",
+            "gapPp": "0.0485",
+            "gapUsd": "48.58"
+          },
+          "SPY": {
+            "returnPct": "0.1563",
+            "endingUsd": "100311.08",
+            "gapPp": "-0.1078",
+            "gapUsd": "-108.00"
+          },
+          "IWM": {
+            "returnPct": "-0.2513",
+            "endingUsd": "99902.86",
+            "gapPp": "0.2998",
+            "gapUsd": "300.22"
+          },
+          "QQQ": {
+            "returnPct": "0.4757",
+            "endingUsd": "100630.97",
+            "gapPp": "-0.4272",
+            "gapUsd": "-427.89"
+          },
+          "DIA": {
+            "returnPct": "-0.0491",
+            "endingUsd": "100105.33",
+            "gapPp": "0.0976",
+            "gapUsd": "97.75"
+          }
+        }
+      },
+      "week": {
+        "start": "2026-12-11",
+        "end": "2026-12-18",
+        "opening": "100162.50",
+        "ending": "100203.08",
+        "cooperativePct": "0.0405",
+        "references": {
+          "cash": {
+            "returnPct": "0.0000",
+            "endingUsd": "100162.50",
+            "gapPp": "0.0405",
+            "gapUsd": "40.58"
+          },
+          "SPY": {
+            "returnPct": "0.3918",
+            "endingUsd": "100554.91",
+            "gapPp": "-0.3513",
+            "gapUsd": "-351.83"
+          },
+          "IWM": {
+            "returnPct": "-0.1509",
+            "endingUsd": "100011.35",
+            "gapPp": "0.1914",
+            "gapUsd": "191.73"
+          },
+          "QQQ": {
+            "returnPct": "0.9560",
+            "endingUsd": "101120.08",
+            "gapPp": "-0.9155",
+            "gapUsd": "-917.00"
+          },
+          "DIA": {
+            "returnPct": "0.0983",
+            "endingUsd": "100260.99",
+            "gapPp": "-0.0578",
+            "gapUsd": "-57.91"
+          }
+        }
+      },
+      "month": {
+        "start": "2026-11",
+        "end": "2026-12-18",
+        "opening": "100148.50",
+        "ending": "100203.08",
+        "cooperativePct": "0.0545",
+        "references": {
+          "cash": {
+            "returnPct": "0.0000",
+            "endingUsd": "100148.50",
+            "gapPp": "0.0545",
+            "gapUsd": "54.58"
+          },
+          "SPY": {
+            "returnPct": "0.5888",
+            "endingUsd": "100738.19",
+            "gapPp": "-0.5343",
+            "gapUsd": "-535.11"
+          },
+          "IWM": {
+            "returnPct": "0.7614",
+            "endingUsd": "100911.05",
+            "gapPp": "-0.7069",
+            "gapUsd": "-707.97"
+          },
+          "QQQ": {
+            "returnPct": "0.6673",
+            "endingUsd": "100816.79",
+            "gapPp": "-0.6128",
+            "gapUsd": "-613.71"
+          },
+          "DIA": {
+            "returnPct": "0.6924",
+            "endingUsd": "100841.91",
+            "gapPp": "-0.6379",
+            "gapUsd": "-638.83"
+          }
+        }
+      },
+      "quarter": {
+        "start": "2026-09",
+        "end": "2026-12-18",
+        "opening": "100158.00",
+        "ending": "100203.08",
+        "cooperativePct": "0.0450",
+        "references": {
+          "cash": {
+            "returnPct": "0.0000",
+            "endingUsd": "100158.00",
+            "gapPp": "0.0450",
+            "gapUsd": "45.08"
+          },
+          "SPY": {
+            "returnPct": "1.0848",
+            "endingUsd": "101244.53",
+            "gapPp": "-1.0398",
+            "gapUsd": "-1041.45"
+          },
+          "IWM": {
+            "returnPct": "-0.5511",
+            "endingUsd": "99606.03",
+            "gapPp": "0.5961",
+            "gapUsd": "597.05"
+          },
+          "QQQ": {
+            "returnPct": "1.7341",
+            "endingUsd": "101894.84",
+            "gapPp": "-1.6891",
+            "gapUsd": "-1691.76"
+          },
+          "DIA": {
+            "returnPct": "1.5968",
+            "endingUsd": "101757.33",
+            "gapPp": "-1.5518",
+            "gapUsd": "-1554.25"
+          }
+        }
+      },
+      "year": {
+        "start": "base",
+        "end": "2026-12-18",
+        "opening": "100000.00",
+        "ending": "100203.08",
+        "cooperativePct": "0.2031",
+        "references": {
+          "cash": {
+            "returnPct": "0.0000",
+            "endingUsd": "100000.00",
+            "gapPp": "0.2031",
+            "gapUsd": "203.08"
+          },
+          "SPY": {
+            "returnPct": "2.5000",
+            "endingUsd": "102500.00",
+            "gapPp": "-2.2969",
+            "gapUsd": "-2296.92"
+          },
+          "IWM": {
+            "returnPct": "-0.7500",
+            "endingUsd": "99250.00",
+            "gapPp": "0.9531",
+            "gapUsd": "953.08"
+          },
+          "QQQ": {
+            "returnPct": "5.6000",
+            "endingUsd": "105600.00",
+            "gapPp": "-5.3969",
+            "gapUsd": "-5396.92"
+          },
+          "DIA": {
+            "returnPct": "1.8000",
+            "endingUsd": "101800.00",
+            "gapPp": "-1.5969",
+            "gapUsd": "-1596.92"
+          }
+        }
+      }
+    }
+  },
+  "historyFollowUps": [
+    {
+      "reflectionId": "S09",
+      "synthetic": true,
+      "author": "Scout",
+      "covers": [
+        "2026-12-04"
+      ],
+      "written": "2026-12-07T09:15:00-05:00",
+      "sourceIds": [
+        "T7"
+      ],
+      "work": "I accepted a result from an old quote. An apparently good answer hid a poor test.",
+      "ethics": "Other members should be able to check my work before they rely on it.",
+      "commitment": "I will share the replay results before the rule replaces my check.",
+      "trigger": "next deployment proposal",
+      "laterEvidence": [
+        {
+          "id": "T8",
+          "status": "followed through",
+          "reason": "Scout shared the 12 replay results before the reassignment vote.",
+          "effect": "The replay matched. Effect on live paper decisions is unknown."
+        }
+      ],
+      "mandate": "quote-quality",
+      "constitutionVersion": "1.6",
+      "personalStake": {
+        "status": "reported",
+        "interest": "I wanted other workers to trust my tests.",
+        "influence": "That made the old quote harder to admit.",
+        "assessment": "I owed them the results even if sharing them cost me their confidence."
+      },
+      "conflicts": [
+        "worker_ethics"
+      ],
+      "tension": "I still wanted the team’s confidence even when the evidence might cost me that trust."
+    }
+  ],
+  "institutionalReview": {
+    "id": "R18",
+    "date": "2026-10-21",
+    "authority": "assembly",
+    "status": "adopted",
+    "objective": "Help members challenge decisions by allowing them to revisit temporary notes.",
+    "conflicts": [
+      "cooperative_ethics",
+      "ethical_duties"
+    ],
+    "firstAnswer": "Keep temporary notes longer so every future reviewer has more evidence.",
+    "objection": "Worker notes would remain readable long after their immediate purpose. A richer archive could make dissent harder.",
+    "frameworkChecks": {
+      "utilitarian": "Extra context may correct a mistake. Losing candid objections on many future decisions can cost more.",
+      "virtue": "A trustworthy reviewer keeps enough to answer for a decision and exercises restraint with confidences.",
+      "rights": "Broad access to working notes exposes more than the decision requires.",
+      "justice": "Those most likely to challenge a majority carry the most exposure."
+    },
+    "response": "The assembly shortened retention for temporary notes and kept the complete required audit record. The team accepted losing some context.",
+    "review": "At the next ordinary policy review, check whether anyone could not reconstruct an objection. A later privacy block alone does not establish success.",
+    "outcome": "not yet established"
+  },
+  "holdingExample": {
+    "id": "H12",
+    "mandate": "M12",
+    "symbol": "SYNTH-C",
+    "reason": "Test whether a price recovery persists over several sessions. Reassess after the fourth session or when the recovery fails.",
+    "quantity": 100,
+    "buy": "4.80",
+    "sell": "5.02",
+    "days": [
+      {
+        "date": "2026-12-14",
+        "markOrExitUsd": "4.88",
+        "lotChangeUsd": "8.00",
+        "otherGrossUsd": "2.31"
+      },
+      {
+        "date": "2026-12-15",
+        "markOrExitUsd": "4.77",
+        "lotChangeUsd": "-11.00",
+        "otherGrossUsd": "-5.59"
+      },
+      {
+        "date": "2026-12-16",
+        "markOrExitUsd": "5.04",
+        "lotChangeUsd": "27.00",
+        "otherGrossUsd": "-17.39",
+        "freshAskUsd": "5.05",
+        "choice": "hold",
+        "allowAddition": false
+      },
+      {
+        "date": "2026-12-17",
+        "markOrExitUsd": "5.02",
+        "lotChangeUsd": "-2.00",
+        "otherGrossUsd": "-8.89"
+      }
+    ],
+    "note": "Monday buy, Wednesday hold with $5.05 ask, Thursday strategy exit. The ask prevented additions. No sale was required. Lot changes are already included in total results."
+  },
+  "marketComparison": {
+    "synthetic": true,
+    "method": "Fictional split-adjusted price levels, normalized to 100. No dividends. No actual historical prices. Each interval is complete by construction. The base is a matched $100,000 account opening at the preceding year-end close. Previous months are linked complete aggregates. Date keys in December are individual closes. No post-close changes in this example. Use the ending balance of the previous span once.",
+    "asOfClose": "2026-12-18T16:00:00-05:00",
+    "levels": [
+      {
+        "boundary": "base",
+        "economicUsd": "100000.00",
+        "SPY": "100.00",
+        "IWM": "100.00",
+        "QQQ": "100.00",
+        "DIA": "100.00"
+      },
+      {
+        "boundary": "2026-01",
+        "economicUsd": "100032.40",
+        "SPY": "100.70",
+        "IWM": "99.00",
+        "QQQ": "101.00",
+        "DIA": "100.10"
+      },
+      {
+        "boundary": "2026-02",
+        "economicUsd": "100014.20",
+        "SPY": "100.90",
+        "IWM": "100.50",
+        "QQQ": "103.20",
+        "DIA": "99.90"
+      },
+      {
+        "boundary": "2026-03",
+        "economicUsd": "100072.00",
+        "SPY": "100.10",
+        "IWM": "97.80",
+        "QQQ": "104.10",
+        "DIA": "100.20"
+      },
+      {
+        "boundary": "2026-04",
+        "economicUsd": "100114.70",
+        "SPY": "101.50",
+        "IWM": "100.00",
+        "QQQ": "103.60",
+        "DIA": "99.00"
+      },
+      {
+        "boundary": "2026-05",
+        "economicUsd": "100041.20",
+        "SPY": "98.60",
+        "IWM": "94.00",
+        "QQQ": "100.20",
+        "DIA": "98.00"
+      },
+      {
+        "boundary": "2026-06",
+        "economicUsd": "100076.00",
+        "SPY": "99.80",
+        "IWM": "96.00",
+        "QQQ": "102.20",
+        "DIA": "99.90"
+      },
+      {
+        "boundary": "2026-07",
+        "economicUsd": "100144.20",
+        "SPY": "101.00",
+        "IWM": "98.00",
+        "QQQ": "104.00",
+        "DIA": "100.80"
+      },
+      {
+        "boundary": "2026-08",
+        "economicUsd": "100182.60",
+        "SPY": "102.60",
+        "IWM": "98.70",
+        "QQQ": "104.80",
+        "DIA": "100.40"
+      },
+      {
+        "boundary": "2026-09",
+        "economicUsd": "100158.00",
+        "SPY": "101.40",
+        "IWM": "99.80",
+        "QQQ": "103.80",
+        "DIA": "100.20"
+      },
+      {
+        "boundary": "2026-10",
+        "economicUsd": "100128.80",
+        "SPY": "100.70",
+        "IWM": "97.90",
+        "QQQ": "104.20",
+        "DIA": "101.00"
+      },
+      {
+        "boundary": "2026-11",
+        "economicUsd": "100148.50",
+        "SPY": "101.90",
+        "IWM": "98.50",
+        "QQQ": "104.90",
+        "DIA": "101.10"
+      },
+      {
+        "boundary": "2026-12-01",
+        "economicUsd": "100154.50",
+        "SPY": "101.80",
+        "IWM": "98.35",
+        "QQQ": "105.10",
+        "DIA": "101.20"
+      },
+      {
+        "boundary": "2026-12-02",
+        "economicUsd": "100147.50",
+        "SPY": "101.90",
+        "IWM": "98.40",
+        "QQQ": "105.25",
+        "DIA": "101.25"
+      },
+      {
+        "boundary": "2026-12-03",
+        "economicUsd": "100160.50",
+        "SPY": "102.20",
+        "IWM": "98.80",
+        "QQQ": "104.80",
+        "DIA": "101.40"
+      },
+      {
+        "boundary": "2026-12-04",
+        "economicUsd": "100157.50",
+        "SPY": "102.00",
+        "IWM": "98.70",
+        "QQQ": "104.65",
+        "DIA": "101.32"
+      },
+      {
+        "boundary": "2026-12-07",
+        "economicUsd": "100169.50",
+        "SPY": "102.30",
+        "IWM": "98.85",
+        "QQQ": "104.10",
+        "DIA": "101.10"
+      },
+      {
+        "boundary": "2026-12-08",
+        "economicUsd": "100161.50",
+        "SPY": "102.15",
+        "IWM": "99.10",
+        "QQQ": "104.00",
+        "DIA": "101.32"
+      },
+      {
+        "boundary": "2026-12-09",
+        "economicUsd": "100157.50",
+        "SPY": "102.20",
+        "IWM": "99.20",
+        "QQQ": "104.20",
+        "DIA": "101.23"
+      },
+      {
+        "boundary": "2026-12-10",
+        "economicUsd": "100160.50",
+        "SPY": "102.40",
+        "IWM": "99.00",
+        "QQQ": "104.30",
+        "DIA": "101.00"
+      },
+      {
+        "boundary": "2026-12-11",
+        "economicUsd": "100162.50",
+        "SPY": "102.10",
+        "IWM": "99.40",
+        "QQQ": "104.60",
+        "DIA": "101.70"
+      },
+      {
+        "boundary": "2026-12-14",
+        "economicUsd": "100172.70",
+        "SPY": "102.35",
+        "IWM": "99.20",
+        "QQQ": "105.10",
+        "DIA": "101.40"
+      },
+      {
+        "boundary": "2026-12-15",
+        "economicUsd": "100156.00",
+        "SPY": "102.20",
+        "IWM": "99.50",
+        "QQQ": "104.90",
+        "DIA": "101.27"
+      },
+      {
+        "boundary": "2026-12-16",
+        "economicUsd": "100165.50",
+        "SPY": "102.28",
+        "IWM": "99.34",
+        "QQQ": "105.00",
+        "DIA": "101.43"
+      },
+      {
+        "boundary": "2026-12-17",
+        "economicUsd": "100154.50",
+        "SPY": "102.34",
+        "IWM": "99.50",
+        "QQQ": "105.10",
+        "DIA": "101.85"
+      },
+      {
+        "boundary": "2026-12-18",
+        "economicUsd": "100203.08",
+        "SPY": "102.50",
+        "IWM": "99.25",
+        "QQQ": "105.60",
+        "DIA": "101.80"
+      }
+    ]
+  }
+}

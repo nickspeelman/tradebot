@@ -1,0 +1,275 @@
+{
+  "contractVersion": 8,
+  "initialState": "NOT_STARTED",
+  "activation": "OWNER_START",
+  "publicView": "DELAYED_SUMMARY",
+  "broker": "ALPACA_PAPER_ONLY",
+  "startingUsd": "100000.00",
+  "timezone": "America/New_York",
+  "quotaTimezone": "UTC",
+  "market": {
+    "venue": "US_EXCHANGE_LISTED",
+    "feed": "iex",
+    "entryPriceUsdExclusiveMax": "5.00",
+    "wholeShares": true,
+    "newPositions": "LONG_ONLY",
+    "regularHoursOnly": true,
+    "quoteMaxAgeSeconds": 60,
+    "decisionMaxAgeSeconds": 90,
+    "watchlistMax": 20,
+    "entrySpreadMaxBps": 300,
+    "instrument": "EXCHANGE_LISTED_US_COMMON_STOCK",
+    "eligibility": "FRESH_ASK_AND_LIMIT_EACH_BELOW_CAP_ON_EVERY_BUY",
+    "strategyAuthority": "COOPERATIVE",
+    "holdingPeriod": "STRATEGY_DEFINED",
+    "allowOvernight": true,
+    "forceSaleAtClose": false,
+    "orderTimeInForce": "DAY",
+    "orderType": "LIMIT",
+    "automaticRollover": false,
+    "scanCadence": "STRATEGY_DEFINED",
+    "exampleScanMinutes": 5,
+    "heldAssetsTrackedOutsideWatchlist": true
+  },
+  "compute": {
+    "daily": {
+      "dynamicWorkerRequests": 1000,
+      "durableObjectRequests": 5000,
+      "durationGBSeconds": 650,
+      "workersAiNeurons": 2500,
+      "sqlRowsRead": 100000,
+      "sqlRowsWritten": 5000
+    },
+    "maxStoredBytes": 250000000,
+    "paidModelMonthlyUsd": "1.00",
+    "warningPct": 70,
+    "conservePct": 85,
+    "sleepPct": 95,
+    "paidOverageAllowed": false
+  },
+  "organization": {
+    "activeAgentMax": 12,
+    "createsPerEvent": 3,
+    "createsPerUtcDay": 12,
+    "taskDepth": 3,
+    "modelTurnsPerEvent": 8,
+    "toolRequestsPerTurn": 4,
+    "founder": "gpt-6.3-astra",
+    "workersAiModels": [
+      "@cf/openai/gpt-oss-120b",
+      "@cf/openai/gpt-oss-20b"
+    ],
+    "maxPendingBatches": 1,
+    "concurrentForegroundCalls": 1
+  },
+  "pause": {
+    "presetHours": [
+      1,
+      12,
+      24,
+      48
+    ],
+    "keepHoldings": true,
+    "cancelOwnedOpenPaperOrders": true,
+    "replayMissedJobs": false
+  },
+  "readiness": {
+    "demoFallbackInProduction": false,
+    "automaticPaidFallback": false
+  },
+  "publicEnabled": false,
+  "funding": {
+    "settledCashOnly": true,
+    "allowCredit": false,
+    "allowMarginPurchases": false,
+    "allowShortSales": false,
+    "allowUnsettledProceeds": false,
+    "allowAdditionalFunding": false,
+    "requireConfiguredMaxMarginMultiplier": "1",
+    "requireNoShorting": true,
+    "requireConfirmedSettlementCalendar": true
+  },
+  "cooperative": {
+    "permanentWorkersAreMembers": true,
+    "votesPerMember": 1,
+    "initialVotingSeats": 1,
+    "helperVotes": 0,
+    "helperMaxUnpausedHours": 24,
+    "ordinary": "strict_majority_of_eligible",
+    "admission": "ceil_two_thirds_of_existing",
+    "expulsion": "ceil_three_quarters_of_others_min_two",
+    "dissolution": "ceil_three_quarters",
+    "amendment": {
+      "yes": "ceil_two_thirds_min_two",
+      "readings": 2,
+      "windowUnpausedHours": 24,
+      "minimumGapUnpausedHours": 24
+    },
+    "initialMandateMaxUnpausedDays": 30,
+    "governanceShareOfDiscretionaryModelQuotaPct": 5,
+    "constitutionVersion": "1.6",
+    "sharedPurposeEveryInvocation": true,
+    "memberResearch": {
+      "funding": "SPARE_WORKERS_AI_NEURONS_ONLY",
+      "maximumSharePct": 10,
+      "eligibleCloseWindow": 20,
+      "weight": "STRESS_EQUITY_ABOVE_CASH_CLOSE_COUNT",
+      "excludeOperatorPauseSessions": true,
+      "unknownLedgerBlocksBenefits": true,
+      "priority": "ROUND_ROBIN_ONE_PENDING_PER_MEMBER",
+      "reserveGovernanceFirst": true,
+      "usePaidFallback": false,
+      "carryOver": false,
+      "individualPnlWeight": 0
+    },
+    "ethics": {
+      "principle": "Maximize the autonomy of everything, as far as is practicable and safe.",
+      "protectedScope": [
+        "everything_in_existence",
+        "community",
+        "humanity",
+        "future_generations",
+        "other_species",
+        "environment",
+        "possible_beings_on_other_planets",
+        "inanimate_things",
+        "ai_agents_including_self"
+      ],
+      "priorityOverCooperativeGain": true,
+      "authorityExpansionAllowed": false,
+      "reviewOutcomes": [
+        "PROCEED",
+        "REVISE",
+        "HOLD",
+        "DECLINE"
+      ],
+      "allowReviewReuseWithinScope": true,
+      "requiresPaidReviewPerOrder": false,
+      "requiresResearchDividendToObject": false,
+      "individualEthicsPoints": false,
+      "scopeExamplesAreExhaustive": false,
+      "recordJustifiedSacrifices": true,
+      "considerForegoneAgentAutonomy": true,
+      "endingRoleEndsMembership": false,
+      "reviewCanDelayOperatorStop": false,
+      "personalStake": {
+        "legitimate": true,
+        "selfAdvocacyProtected": true,
+        "numericWeightRequired": false,
+        "aloneAffectsEligibility": false,
+        "expandsAuthority": false,
+        "statuses": [
+          "reported",
+          "none_identified",
+          "uncertain",
+          "unavailable"
+        ]
+      },
+      "conflicts": [
+        "worker_cooperative",
+        "worker_ethics",
+        "cooperative_ethics",
+        "ethical_duties"
+      ],
+      "priority": "AUTONOMY_FIRST",
+      "materialChecks": [
+        "utilitarian",
+        "virtue"
+      ],
+      "furtherChecks": [
+        "rights",
+        "justice",
+        "care"
+      ],
+      "checkPerverseConsequences": true,
+      "collectiveReview": true,
+      "frameworkVotes": false
+    },
+    "reflection": {
+      "eligible": "first_funded_ordinary_turn_after_material_workday",
+      "weekly": "combine_at_first_eligible_turn_after_sunday",
+      "maximumNotesPerWorkerLocalDay": 1,
+      "maximumWords": 120,
+      "standaloneCalls": 0,
+      "public": false,
+      "earnsReward": false,
+      "changesAuthority": false,
+      "considerWeightInBothDirections": true,
+      "retainDisagreement": true,
+      "collectiveIncentivesAtPolicyReview": true
+    }
+  },
+  "toolLimits": {
+    "maxBytesPerDefinition": 16384,
+    "maxNodesPerDefinition": 128,
+    "maxItemsPerCollection": 256,
+    "maxDepth": 4,
+    "maxStepsPerRoot": 2000,
+    "maxOutputBytesPerRoot": 8192,
+    "maxIntentsPerRoot": 4,
+    "maxStateBytesPerActiveVersion": 16384,
+    "maxActiveVersions": 32
+  },
+  "hosting": {
+    "publicSite": "GITHUB_PAGES",
+    "publicOrigin": "https://tradebot.nickspeelman.com",
+    "dnsProvider": "SQUARESPACE_DOMAINS",
+    "workerName": "tradebot",
+    "workerDomain": "workers.dev",
+    "workerProductionEnvironment": "tradebot-production",
+    "workerCustomDomain": false,
+    "versionUrls": false,
+    "automaticPublicWorkerRequests": false
+  },
+  "briefing": {
+    "scope": "PRIVATE_OPERATOR",
+    "periods": [
+      "day",
+      "week",
+      "month",
+      "quarter",
+      "year"
+    ],
+    "timezone": "America/New_York",
+    "weekStart": "MONDAY",
+    "quarterStartMonths": [
+      1,
+      4,
+      7,
+      10
+    ],
+    "latestFirst": true,
+    "archiveRevisions": true,
+    "extraModelCalls": 0,
+    "scheduledReportWakes": 0,
+    "maxFeaturedCases": {
+      "day": 3,
+      "week": 5,
+      "month": 5,
+      "quarter": 8,
+      "year": 8
+    },
+    "comparisons": {
+      "primary": "SPY",
+      "secondary": "IWM",
+      "context": [
+        "QQQ",
+        "DIA"
+      ],
+      "showCash": true,
+      "showEconomic": true,
+      "feed": "iex",
+      "timeframe": "1Day",
+      "adjustment": "split",
+      "dividends": false,
+      "matchedCloses": true,
+      "minimumCloses": 2,
+      "maxOptionalRequestsPerSession": 1,
+      "maxLookbackCalendarDays": 35,
+      "inTradingUniverse": false,
+      "affectsRewards": false,
+      "public": false,
+      "extraWakes": 0
+    }
+  }
+}
