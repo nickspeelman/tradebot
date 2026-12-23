@@ -25,10 +25,23 @@ if (workerUrl) {
   const root = new URL(workerUrl);
   if (!/^tradebot\.[a-z0-9-]+\.workers\.dev$/i.test(root.hostname)) throw new Error("Worker smoke target must be the pinned tradebot workers.dev origin");
   const versionUrl = new URL("/version.json", root);
-  const versionResponse = await fetch(versionUrl, { redirect: "manual", headers: { Accept: "application/json" } });
-  checks.push({ surface: "worker-version", status: versionResponse.status, url: versionUrl.href });
-  if (!versionResponse.ok) throw new Error(`Worker version smoke failed: ${versionResponse.status}`);
-  const version = await versionResponse.json();
+  // During propagation an edge can still serve the starter or the previous build.
+  let version;
+  for (let attempt = 1; attempt <= 7; attempt++) {
+    const response = await fetch(versionUrl, {
+      redirect: "manual", headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error(`Worker version smoke failed: ${response.status}`);
+    const body = await response.text();
+    version = body.trim() === "Hello World!" ? null : JSON.parse(body);
+    if (version && (!expectedBuildId || version.buildId === expectedBuildId)) {
+      checks.push({ surface: "worker-version", status: response.status, url: versionUrl.href, attempt });
+      break;
+    }
+    if (attempt === 7) throw new Error("Expected Worker revision did not propagate within 30 seconds");
+    await new Promise(resolve => setTimeout(resolve, 5000));
+  }
   if (version.application !== "tradebot" || version.worker !== "tradebot" || version.deploymentDefault !== "NOT_STARTED" || version.publicationDefault !== "disabled") {
     throw new Error("Worker version is not the locked Trade Bot prelaunch release");
   }
