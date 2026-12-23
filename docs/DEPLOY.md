@@ -4,7 +4,7 @@
 
 | Component | Target | Authority |
 | --- | --- | --- |
-| Public site | GitHub Pages at `https://tradebot.nickspeelman.com` | Pages workflow in the selected GitHub repo, proposed name `trade_bot` |
+| Public site | GitHub Pages at `https://tradebot.nickspeelman.com` | Pages workflow in the selected GitHub repo, `tradebot` |
 | DNS | Squarespace Domains for `nickspeelman.com` | Domain owner. Only the proposed `tradebot` CNAME and GitHub verification TXT if needed |
 | Backend and private console | Existing Worker `tradebot` on its actual `https://tradebot.<account-subdomain>.workers.dev` address | GitHub environment `tradebot-production` with Editor on only that Worker |
 | Private identity | Cloudflare Access for the Worker admin area | Owner's exact email. Configured separately from code deployment |

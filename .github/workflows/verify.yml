@@ -1,0 +1,47 @@
+name: verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out tested revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Use Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.12.0
+          cache: npm
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Verify contracts and types
+        run: npm run check
+      - name: Run unit, integration and acceptance suites
+        run: npm test && npm run test:integration && npm run test:acceptance
+      - name: Build both release surfaces
+        run: npm run build
+      - name: Install pinned browser runtime
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Run browser suite
+        run: npm run test:e2e
+      - name: Audit public artifact
+        run: npm run audit:public
+      - name: Dry-run Worker deployment
+        run: npm run deploy:dry
+

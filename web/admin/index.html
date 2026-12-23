@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-mode="offline-demo" data-initial-period="day">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="no-referrer">
+  <title>Trade Bot · Offline owner console</title>
+  <link rel="stylesheet" href="./assets/admin.css">
+</head>
+<body>
+  <a class="skip-link" href="#report">Skip to briefing</a>
+  <div id="app" data-source="./demo-data.json" aria-busy="true">
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">Owner console · offline fixture</p>
+        <h1>Trade Bot</h1>
+      </div>
+      <p class="simulation-label">Paper trading · $100,000 starting balance</p>
+    </header>
+    <main id="report" tabindex="-1">
+      <p role="status">Loading the private briefing…</p>
+    </main>
+  </div>
+  <script type="module" src="./assets/admin.js"></script>
+</body>
+</html>

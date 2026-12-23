@@ -1,0 +1,84 @@
+name: deploy-worker
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tradebot-production-worker
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out trusted revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Use Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.12.0
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Refuse a superseded revision
+        shell: bash
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - run: npm run check && npm test && npm run test:integration && npm run test:acceptance
+      - run: npm run build
+      - name: Install pinned browser runtime
+        run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run audit:public && npm run deploy:dry
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: tradebot-production
+    permissions:
+      contents: read
+    env:
+      WORKER_ORIGIN: ${{ vars.TRADEBOT_WORKER_ORIGIN }}
+    steps:
+      - name: Check out exact verified revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Use Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.12.0
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Require the reviewed existing Worker origin
+        shell: bash
+        run: |
+          test -n "$WORKER_ORIGIN"
+          case "$WORKER_ORIGIN" in
+            https://tradebot.*.workers.dev) ;;
+            *) echo "WORKER_ORIGIN must be the reviewed tradebot workers.dev origin" >&2; exit 1 ;;
+          esac
+      - name: Deploy only the existing tradebot Worker
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          deployments="$(npx --no-install wrangler deployments list --name tradebot --json)"
+          node -e 'const value=JSON.parse(process.argv[1]); if (!Array.isArray(value) || value.length === 0) { console.error("The pre-created tradebot Worker was not found; refusing to create it."); process.exit(1); }' "$deployments"
+          npx --no-install wrangler deploy --minify --var "WORKER_ORIGIN:${WORKER_ORIGIN}" --var "BUILD_ID:${GITHUB_SHA}"
+      - name: Verify the deployed locked release without activation
+        env:
+          TRADEBOT_WORKER_URL: ${{ vars.TRADEBOT_WORKER_ORIGIN }}
+          TRADEBOT_EXPECTED_BUILD_ID: ${{ github.sha }}
+        run: npm run smoke

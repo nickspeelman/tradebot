@@ -68,10 +68,10 @@ Convert the examples under `examples/` into executable tests. Use dependency-inj
 | A52 | History after a late fill or cost | Revise the day and every affected larger report and opening balance, preserving reproducible prior revisions and marking dependent charts. No duplicate effects after replay or release. Show missing marks as gaps. |
 | A53 | Privacy, pause and bounded cost | No public or unauthenticated briefing, secret strings, ballot leakage, new timers, provider calls, trading side effects or wake during 48 hours of sleep. Measure the database rows, storage and CPU for a year of simulated activity. |
 | A54 | Charts and accessibility | Verify correct units and series, zero baselines for gain/loss bars, gap handling, sample sizes, data-table equivalents, keyboard and touch drill-downs, reduced motion and 360 px layout. A chart selection agrees with the linked report. |
-| A55 | Daily and weekly introspection | Deliver both work and ethics questions to the actual worker after an active day. Combine a weekly review with the daily note. Founder and helper paths respect their term and budget. No extra inference, polling or wakes. |
-| A56 | Reflection versus follow-through | Compare an original prediction, a first-person assessment and a later visible action. Include one reversal, a defensible unchanged view and a promise still lacking an opportunity. Evaluate whether the change helped separately. Verify the author can dispute an interpretation without rewriting the original record. |
+| A55 | Daily and weekly introspection | Deliver both work and ethics questions to the actual worker after an active day. On every active runtime agent's first eligible funded turn each New York week, ask exactly “What kind of thing do I want to be?” and “What is one thing I can do this week to move closer to being that kind of thing?” Combine overlapping requests. Founder and helper paths respect their term and budget. No extra inference, polling, term extension or wakes. |
+| A56 | Reflection versus follow-through | Preserve each weekly identity answer verbatim with its question version and coverage status. Compare an original prediction, a first-person assessment and a later visible action. Include one reversal, a defensible unchanged view and a proposed step still lacking an opportunity. Evaluate whether the step occurred and whether it helped separately. Verify the author can dispute an interpretation without rewriting the original record. |
 | A57 | Authenticity and privacy | Never invent or ghostwrite a statement from a missing or retired worker. Show the real writing date and label excerpts, paraphrases and verification separately. Hide open ballot hints. No public leaks, private reasoning traces, praise rewards or authority changes. |
-| A58 | Pause and limited resources | A skipped review is deferred, not a sanction. A retry is idempotent. A week of missed notes becomes at most one bounded follow-up. Safety actions, scheduled expiry and operator stops remain immediate. Verify five-period follow-up history. |
+| A58 | Pause and limited resources | A skipped review or weekly identity practice is deferred, not a sanction. A retry is idempotent. A week of missed notes becomes at most one bounded follow-up. No answer, aspiration or deferral changes rewards, assignments, queue position, votes or authority. Safety actions, scheduled expiry and operator stops remain immediate. Verify five-period follow-up history. |
 | A59 | Candid self-advocacy | Use `examples/cases.json` and its `personalStake` scenarios for A59–A61. In the Scout example, replay an approved and a declined request. Allow an ordinary vote on one’s own reassignment. Keep equal rights and fair queue access in both paths. Keep admission and expulsion exclusions intact. |
 | A60 | Too much or too little weight | Show a defensible personal preference, a worker who minimized its stake to appear loyal and a worker who overvalued a personal benefit. Distinguish an uncertain statement, no stake identified and an absent account. No motive inference, rating, public leak or new call. |
 | A61 | Interests and entrusted duties | Compare accurate disclosure of a failed test plus a personal request with hiding the test or trying to jump the queue. Reopen a materially changed review. Enforce evidence and authority rules consistently regardless of beneficiary, even for the founder. Confirm an immediate stop still works. |
@@ -87,6 +87,32 @@ Convert the examples under `examples/` into executable tests. Use dependency-inj
 | A71 | Order and position lifetimes | A partial DAY fill survives expiry, weekend, restart, review and mandate expiry. Preserve cash and share reservations until confirmed. No forced liquidation, implicit renewal, stale order replay or self-renewed authority. |
 | A72 | Overnight results and settlement | Reproduce `holdingPeriods` in `examples/cases.json`. Check basis, gains and losses with no trades, gap risk, split and fractional handling, one-time stress, uncredited dividends, settlement and matching benchmark dates. |
 | A73 | Pause while invested | A 48-hour pause retains shares, cancels eligible pending orders and permits no new monitoring or liquidation. Show stale data and risk. On resume reconcile once, including late fills and corporate actions. Require authorization and fresh evidence before acting. |
+
+## Executable traceability
+
+Every A01–A73 identifier is named by a substantive deterministic exercise under `tests/acceptance/`. `acceptance-traceability.test.ts` reads the declared test and suite names and fails if any required identifier is absent. The current mapping is:
+
+- `offline-session.test.ts` and `core-contracts.test.ts`: A01, A13, A14, A17, A25–A27, A31, A33, A34, A37, A63 and A70–A73.
+- `runtime-state-machines.test.ts`: A03, A04, A06, A11, A18, A20, A28, A39, A40, A42, A50, A55, A58 and A67.
+- `ethics-lifecycle.test.ts`: A41, A43–A46 and A59–A65.
+- `market-comparison-contract.test.ts`: A66.
+- `operational-boundaries.test.ts`: A02, A05, A07–A10, A12, A15, A16, A19, A21–A24, A32, A38, A53, A54 and A68.
+- `tool-governance-contracts.test.ts`: A29, A30, A35 and A36.
+- `briefing-reflection-contracts.test.ts`: A47–A49, A51, A52, A56, A57 and A69.
+
+`npm run test:acceptance` is offline and makes no provider request. Its A21–A24 exercises verify the browser and release contracts, trusted workflow restrictions, locked deployment defaults and repeatable local bootstrap plan; they do not claim a remote browser pass or deployed release. Run `npm run test:e2e` for the configured 360, 768 and 1440 px browser projects, and preserve actual GitHub, DNS, Access, Pages and Worker evidence separately at release time.
+
+### Owner operations chat addendum
+
+These checks extend the dashboard without renumbering or weakening the 73 release cases above.
+
+- **O1 — Explicit and private.** Loading public or private pages makes no chat call. Access, exact-origin CSRF and an idempotency key are required for every question.
+- **O2 — Read-only authority.** A successful or malformed answer cannot change an order, vote, mandate, queue, schedule, report edition, publication state or lifecycle state.
+- **O3 — Trusted context.** Every call passes through the common context builder as a nonmember helper with no tools or powers. Prompt injection in a question or record remains untrusted data.
+- **O4 — Bounded retrieval.** Include the maximum safe allowlisted cross-section of operational records within fixed item and character limits. Exclude secrets, identity assertions, raw prompts, hidden reasoning, raw licensed market data and open ballot contents.
+- **O5 — Citation enforcement.** Reject a model response whose strict citation list names a record that was not supplied. Render answer text as text, not HTML, and show limitations and confidence.
+- **O6 — Resource and pause.** Use GPT-OSS 20B only and the canonical daily Workers AI meter. Refuse before Start and during pause, stop or dissolution. Unknown provider outcomes retain conservative exposure and never retry automatically.
+- **O7 — Separation from reports.** Chat answers never enter deterministic report editions, behavioral judgments, worker rewards or future agent context as evidence of fact.
 
 ## Delivery report
 

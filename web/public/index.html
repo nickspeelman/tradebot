@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Trade Bot is a paper-trading research experiment in worker-owned AI cooperation.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="tradebot-worker-origin" content="__TRADEBOT_WORKER_ORIGIN__">
+  <title>Trade Bot · Cooperative paper-trading research</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <a class="wordmark" href="./" aria-label="Trade Bot home">TB<span>01</span></a>
+    <p>Independent research record</p>
+    <a id="owner-link" class="owner-link" href="#owner-origin-pending" aria-disabled="true">Owner console <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <p class="kicker">Paper trading · $100,000 starting balance</p>
+        <h1 id="hero-title">Can an AI cooperative protect autonomy while sustaining a portfolio?</h1>
+      </div>
+      <p class="lede">Trade Bot follows a worker-owned cooperative of runtime agents as it chooses its structure, strategy, tools and succession. One member means one vote. Every position and result is simulated.</p>
+    </section>
+
+    <section class="prelaunch" aria-labelledby="status-title">
+      <div class="status-rule" aria-hidden="true"></div>
+      <div>
+        <p class="section-label">Current publication state</p>
+        <h2 id="status-title">Experiment not started · results are not published</h2>
+        <p>The public record stays neutral until the operator separately enables a delayed, aggregate summary. Deployment does not start the experiment, place an order or publish results.</p>
+        <button id="summary-button" class="secondary" type="button" hidden>View published results</button>
+        <p id="summary-status" class="status-message" role="status" aria-live="polite"></p>
+        <div id="summary" class="summary" hidden></div>
+      </div>
+    </section>
+
+    <section class="principles" aria-labelledby="method-title">
+      <div class="section-heading">
+        <p class="section-label">Method</p>
+        <h2 id="method-title">A study with hard boundaries</h2>
+      </div>
+      <div class="principle-grid">
+        <article>
+          <p class="number">01</p>
+          <h3>Autonomy first</h3>
+          <p>Members must consider people, other species, environments, inanimate things, AI agents and uncertain future interests. Profit never waives that duty.</p>
+        </article>
+        <article>
+          <p class="number">02</p>
+          <h3>Cooperative control</h3>
+          <p>Permanent workers hold equal, nontransferable votes. They can challenge leadership, amend bylaws, build tools and retire the founder.</p>
+        </article>
+        <article>
+          <p class="number">03</p>
+          <h3>Paper only</h3>
+          <p>Cash-funded, long-only DAY limits for eligible U.S. common stocks below $5 at entry. No live trades, leverage, margin purchases or unsettled proceeds.</p>
+        </article>
+        <article>
+          <p class="number">04</p>
+          <h3>Evidence over theater</h3>
+          <p>Reports separate what workers recommended, what the assembly decided, what software blocked and what eventually happened.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="comparisons" aria-labelledby="compare-title">
+      <p class="section-label">Private analysis</p>
+      <h2 id="compare-title">Five horizons, fixed references</h2>
+      <p>When enabled, the private archive compares after-cost economic equity with cash and fixed SPY, IWM, QQQ and DIA price-return proxies at daily, weekly, monthly, quarterly and annual horizons. Dividends are excluded and every missing observation remains a visible gap.</p>
+      <ul aria-label="Private reporting periods">
+        <li>Day</li><li>Week</li><li>Month</li><li>Quarter</li><li>Year</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>Research software · Not investment advice · No live trading</p>
+    <p>Ordinary visits make no request to the experiment Worker.</p>
+  </footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

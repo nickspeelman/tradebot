@@ -1,0 +1,97 @@
+import { expect, test } from "@playwright/test";
+
+const report = {
+  schemaVersion: 1,
+  runId: "run-dashboard-test",
+  period: "day",
+  periodId: "2027-01-06",
+  synthetic: false,
+  coverage: "complete",
+  periodStart: "2027-01-05",
+  periodEnd: "2027-01-06",
+  observedThrough: "2027-01-06",
+  matchedStart: "2027-01-05",
+  matchedEnd: "2027-01-06",
+  headline: "Economic equity gained $19.98 after recorded costs.",
+  financial: {
+    openingGrossUsd: "100000.00", endingGrossUsd: "100020.10", grossChangeUsd: "20.10",
+    openingEconomicUsd: "100000.00", endingEconomicUsd: "100019.98", economicChangeUsd: "19.98",
+    economicReturnPct: "0.0200", feesUsd: "0.04", operationsUsd: "0.08",
+  },
+  stories: [],
+  marketComparison: {
+    status: "available",
+    method: "Matched completed-session, split-adjusted IEX price returns; dividends excluded.",
+    matchedStart: "2027-01-05",
+    matchedEnd: "2027-01-06",
+    rows: [
+      { reference: "cash", returnPct: "0.0000", endingUsd: "100000.00", leadUsd: "19.98", leadPp: "0.0200" },
+      { reference: "SPY", returnPct: "0.0100", endingUsd: "100010.00", leadUsd: "9.98", leadPp: "0.0100" },
+      { reference: "IWM", returnPct: "-0.0100", endingUsd: "99990.00", leadUsd: "29.98", leadPp: "0.0300" },
+      { reference: "QQQ", returnPct: "0.0150", endingUsd: "100015.00", leadUsd: "4.98", leadPp: "0.0050" },
+      { reference: "DIA", returnPct: "0.0050", endingUsd: "100005.00", leadUsd: "14.98", leadPp: "0.0150" },
+    ],
+    sourceMarkIds: ["mark-cash", "mark-spy", "mark-iwm", "mark-qqq", "mark-dia"],
+  },
+  identityPractice: {
+    weekKey: "2027-W01",
+    activeAgentCount: 2,
+    counts: { answered: 1, deferred: 0, unavailable: 0, no_eligible_turn: 1 },
+    agents: [
+      { agentId: "astra-founder", status: "answered", kindOfThing: "A candid and careful collaborator.", stepThisWeek: "Check one commitment against the ledger.", reason: "Recorded on an eligible turn.", reflectionId: "reflection-1", followThrough: null },
+      { agentId: "weaver", status: "no_eligible_turn", kindOfThing: null, stepThisWeek: null, reason: "No eligible funded ordinary turn.", reflectionId: null, followThrough: null },
+    ],
+  },
+  sourceSequenceCutoff: 12,
+  sourceIds: ["snapshot-1", "snapshot-2"],
+  editionId: `sha256:${"a".repeat(64)}`,
+};
+
+test("production reads render chart, report history, participant costs and weekly identity coverage", async ({ page }) => {
+  const mutationRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") mutationRequests.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
+  await page.route("**/admin/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/admin/" && request.method() === "GET") {
+      const original = await route.fetch();
+      const body = (await original.text()).replace('data-mode="offline-demo"', 'data-mode="production"');
+      return route.fulfill({ response: original, body, contentType: "text/html" });
+    }
+    if (url.pathname === "/admin/api/status") return route.fulfill({ json: {
+      schemaVersion: 1, status: "RUNNING", revision: 3, generation: 1, runId: "run-dashboard-test",
+      updatedAt: "2027-01-06T21:02:00.000Z", startingBalanceUsd: "100000.00", publication: "disabled",
+      publicationEligibility: { eligible: true, completedSessions: 2, reason: "RECONCILED_COMPLETED_SESSION_AVAILABLE" },
+      balances: { settledCashUsd: "99950.00", unsettledSaleProceedsUsd: "20.00", reservedFundsUsd: "10.00", operatingCostHoldsUsd: "0.02", estimatedFeeHoldsUsd: "0.03", cashAvailableForPurchasesUsd: "99939.95", reportedBuyingPowerUsd: "199900.00" },
+      providerReadiness: { alpacaPaper: true, openai: true, access: true },
+    } });
+    if (url.pathname === "/admin/api/briefings/history") return route.fulfill({ json: { schemaVersion: 1, runId: "run-dashboard-test", period: "day", items: [report], nextCursor: null, liveGenerationTriggered: false } });
+    if (url.pathname === "/admin/api/briefings") return route.fulfill({ json: report });
+    if (url.pathname === "/admin/api/costs") return route.fulfill({ json: {
+      schemaVersion: 1, scheduleVersion: "2026-12-22.1", items: [], creditsIncreaseCeiling: false, paidModelMonthlyUsd: "1.00",
+      perParticipant: [{ participantId: "astra-founder", kind: "worker", models: ["gpt-6.3-astra"], actualUnits: 12000000, heldOrUnknownUnits: 0, economicExpenseUsd: "12.000000", heldOrUnknownExpenseUsd: "0.000000", measurementConfidence: "coordinator-ledger" }],
+    } });
+    return route.continue();
+  });
+
+  await page.goto("/admin/");
+  await expect(page.getByRole("img", { name: /Day returns/ })).toBeVisible();
+  await expect(page.getByRole("table", { name: /Day comparison/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /S&P 500 \(SPY\)/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Report history" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open this edition" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Per-participant model expense" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /astra-founder/ })).toBeVisible();
+  await expect(page.getByText("1 of 2 active agents answered", { exact: false })).toBeVisible();
+  await expect(page.getByText("What kind of thing do I want to be?", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Publish delayed aggregate" })).toBeEnabled();
+  await expect(page.getByText("$0.02", { exact: true })).toBeVisible();
+  await expect(page.getByText("$0.03", { exact: true })).toBeVisible();
+  const dimensions = await page.evaluate<{ scroll: number; client: number }>(
+    "({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth })",
+  );
+  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client + 1);
+  expect(mutationRequests).toEqual([]);
+});

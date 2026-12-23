@@ -1,0 +1,46 @@
+{
+  "name": "tradebot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cash-only paper-trading worker cooperative research experiment",
+  "type": "module",
+  "engines": {
+    "node": ">=22.14 <25"
+  },
+  "scripts": {
+    "clean": "node scripts/clean.mjs",
+    "generate": "node scripts/generate-contract.mjs",
+    "check:contracts": "node scripts/verify-contracts.mjs",
+    "check": "npm run generate && npm run check:contracts && tsc --noEmit",
+    "test": "npm run generate && vitest run --config vitest.config.ts tests/unit",
+    "test:integration": "npm run generate && vitest run --config vitest.config.ts tests/integration && vitest run --config vitest.worker.config.ts",
+    "test:e2e": "npm run build && playwright test",
+    "test:acceptance": "npm run generate && vitest run --config vitest.config.ts tests/acceptance",
+    "test:all": "npm run check && npm test && npm run test:integration && npm run test:acceptance && npm run test:e2e",
+    "build:public": "node scripts/build-public.mjs",
+    "build:admin": "node scripts/build-admin.mjs",
+    "build:worker": "wrangler deploy --dry-run --outdir dist/worker --minify",
+    "build": "npm run clean && npm run generate && npm run build:public && npm run build:admin && npm run build:worker",
+    "audit:public": "node scripts/audit-public.mjs",
+    "profile:fixture": "node scripts/profile-fixture.mjs",
+    "demo:verify": "npm run generate && vitest run --config vitest.config.ts tests/acceptance/offline-session.test.ts",
+    "demo": "npm run demo:verify && npm run build:public && npm run build:admin && node scripts/serve-demo.mjs",
+    "preflight": "node scripts/preflight.mjs",
+    "bootstrap:plan": "node scripts/bootstrap.mjs --plan",
+    "bootstrap:apply": "node scripts/bootstrap.mjs --apply",
+    "deploy:dry": "npm run preflight && wrangler deploy --dry-run --outdir dist/deploy-dry --minify",
+    "smoke": "node scripts/smoke.mjs",
+    "recover": "node scripts/recover.mjs"
+  },
+  "dependencies": {
+    "jose": "6.1.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@playwright/test": "1.57.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

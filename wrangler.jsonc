@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tradebot",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "ai": { "binding": "AI" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "FUND", "class_name": "FundCoordinator" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["FundCoordinator"] }
+  ],
+  "vars": {
+    "PUBLIC_ORIGIN": "https://tradebot.nickspeelman.com",
+    "EXPECTED_WORKER_NAME": "tradebot",
+    "DEPLOYMENT_STATE": "NOT_STARTED",
+    "PUBLICATION_DEFAULT": "disabled"
+  }
+}

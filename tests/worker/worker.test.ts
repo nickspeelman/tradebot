@@ -1,0 +1,242 @@
+import { env, exports } from "cloudflare:workers";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import "../../src/worker/index";
+
+describe("Worker release boundary", () => {
+  it("exposes only a harmless version and disabled public projection", async () => {
+    const version = await exports.default.fetch("https://tradebot.test/version.json");
+    expect(version.status).toBe(200);
+    expect(await version.json()).toMatchObject({ application: "tradebot", deploymentDefault: "NOT_STARTED", publicationDefault: "disabled" });
+
+    const summary = await exports.default.fetch("https://tradebot.test/summary.json");
+    expect(summary.status).toBe(200);
+    expect(await summary.json()).toMatchObject({ enabled: false, simulation: true, aggregate: null });
+  });
+
+  it("refuses foreign public CORS origins and locks every admin asset without Access configuration", async () => {
+    const foreign = await exports.default.fetch(new Request("https://tradebot.test/summary.json", { headers: { Origin: "https://attacker.invalid" } }));
+    expect(foreign.status).toBe(403);
+
+    for (const path of ["/admin", "/admin/assets/admin.js", "/admin/api/status", "/admin/api/export", "/admin/api/ops-chat"]) {
+      const response = await exports.default.fetch(`https://tradebot.test${path}`);
+      expect(response.status, path).toBe(503);
+      expect(await response.json()).toMatchObject({ error: "OWNER_ACCESS_NOT_CONFIGURED" });
+    }
+  });
+
+  it("creates one locked SQLite coordinator and does not activate it on reads or duplicate reads", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("tradebot-primary-fund-v1"));
+    const first = await stub.fetch(new Request("https://fund.internal/internal/status"));
+    const second = await stub.fetch(new Request("https://fund.internal/internal/status"));
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(await first.json()).toMatchObject({ status: "NOT_STARTED", publicEnabled: false, startingBalanceUsd: "100000.00", publicationEligibility: { eligible: false, completedSessions: 0 } });
+    expect(await second.json()).toMatchObject({ status: "NOT_STARTED", revision: 0 });
+
+    const pause = await stub.fetch(new Request("https://fund.internal/internal/pause", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "pause-test-0001" }, body: JSON.stringify({ hours: 48 }) }));
+    expect(pause.status).toBe(409);
+    expect(await pause.json()).toMatchObject({ error: "PAUSE_NOT_ALLOWED", state: "NOT_STARTED" });
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      const coverageColumns = [...state.storage.sql.exec<{ name: string }>("PRAGMA table_info(reflection_coverage)")].map((column) => column.name);
+      expect(coverageColumns).toEqual(expect.arrayContaining(["agent_id", "week_key", "status", "eligible_turn_id", "reflection_id"]));
+      expect(() => state.storage.sql.exec("UPDATE events SET kind='tampered'")).toThrow(/append-only/);
+      expect(() => state.storage.sql.exec("DELETE FROM events")).toThrow(/append-only/);
+    });
+  });
+
+  it("shows purchase cash after reservations, economic costs and a future exit-fee hold", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("tradebot-cash-capacity-test"));
+    await stub.fetch(new Request("https://fund.internal/internal/status"));
+    await runInDurableObject(stub, async (_instance, state) => {
+      const now = "2027-01-05T15:00:00.000Z";
+      state.storage.sql.exec(
+        "INSERT INTO accounting_state(singleton,settled_microusd,unsettled_microusd,reserved_microusd,broker_buying_power_microusd,updated_at) VALUES(1,100000000,0,10000000,200000000,?)",
+        now,
+      );
+      state.storage.sql.exec(
+        "INSERT INTO resource_ledger(meter,period,actual,reserved,unknown_exposure,ceiling,updated_at) VALUES('paid_model_nanodollars','2027-01',10000000,0,0,1000000000,?)",
+        now,
+      );
+      state.storage.sql.exec(
+        "INSERT INTO resource_ledger(meter,period,actual,reserved,unknown_exposure,ceiling,updated_at) VALUES('workers_ai_neurons_daily','2027-01-05',1000,0,0,2500,?)",
+        now,
+      );
+      state.storage.sql.exec(
+        "INSERT INTO positions(symbol,filled_quantity,reserved_quantity,average_cost_microusd,updated_at) VALUES('TEST',100,0,4800000,?)",
+        now,
+      );
+    });
+
+    const response = await stub.fetch(new Request("https://fund.internal/internal/status"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      balances: {
+        settledCashUsd: "100.00",
+        reservedFundsUsd: "10.00",
+        operatingCostHoldsUsd: "0.02",
+        estimatedFeeHoldsUsd: "0.02",
+        cashAvailableForPurchasesUsd: "89.95",
+        reportedBuyingPowerUsd: "200.00",
+      },
+      cashPolicy: { buyingPowerIgnored: true, freshBrokerCashIsUpperBound: true, feesAndEconomicCostsReduceCapacity: true },
+    });
+  });
+
+  it("keeps resumed work held when the mandatory reconciliation cannot run", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("tradebot-resume-reconciliation-test"));
+    await stub.fetch(new Request("https://fund.internal/internal/status"));
+    await runInDurableObject(stub, async (_instance, state) => {
+      const now = Date.now();
+      state.storage.sql.exec(
+        `UPDATE fund_state SET status='PAUSED',generation=4,run_id='run-resume-test',account_id='paper-test',resume_status='RUNNING',pause_until=?,started_at=?,updated_at=? WHERE singleton=1`,
+        new Date(now - 1_000).toISOString(), new Date(now - 86_400_000).toISOString(), new Date(now).toISOString(),
+      );
+      state.storage.sql.exec(
+        "INSERT INTO runtime_agents(agent_id,kind,display_name,model,status,role,mandate_revision,permitted_actions_json,active,weekly_identity_week,created_at,updated_at) VALUES('resume-member','member','Resume member','@cf/openai/gpt-oss-20b','active','member',1,'[]',1,NULL,?,?)",
+        new Date(now).toISOString(), new Date(now).toISOString(),
+      );
+      state.storage.sql.exec(
+        "INSERT INTO pause_windows(window_id,start_ms,end_ms,canceled_ms,created_generation,created_at) VALUES('expired-resume-window',?,?,NULL,4,?)",
+        now - 10_000, now - 1_000, new Date(now - 10_000).toISOString(),
+      );
+      await state.storage.setAlarm(now);
+    });
+
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    const status = await stub.fetch(new Request("https://fund.internal/internal/status"));
+    expect(await status.json()).toMatchObject({ status: "SETUP_HOLD", generation: 5 });
+    await runInDurableObject(stub, async (_instance, state) => {
+      const turns = [...state.storage.sql.exec("SELECT job_id FROM runtime_jobs WHERE kind='member_turn'")];
+      const modelEffects = [...state.storage.sql.exec("SELECT effect_id FROM provider_effects WHERE kind LIKE '%member_turn'")];
+      expect(turns).toHaveLength(0);
+      expect(modelEffects).toHaveLength(0);
+    });
+  });
+
+  it("keeps operations chat behind the strict lifecycle and owner-reduced UTC neuron ceiling", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("tradebot-ops-chat-policy-test"));
+    await stub.fetch(new Request("https://fund.internal/internal/status"));
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec("UPDATE fund_state SET status='STARTING',generation=1,run_id='run-chat-test',updated_at=? WHERE singleton=1", new Date().toISOString());
+    });
+    const starting = await stub.fetch(new Request("https://fund.internal/internal/ops-chat", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "ops-chat-starting-0001" },
+      body: JSON.stringify({ question: "What is happening?", history: [] }),
+    }));
+    expect(starting.status).toBe(409);
+    expect(await starting.json()).toMatchObject({ error: "OPS_CHAT_INFERENCE_NOT_ALLOWED", state: "STARTING" });
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec("UPDATE fund_state SET status='SETUP_HOLD',updated_at=? WHERE singleton=1", new Date().toISOString());
+      state.storage.sql.exec(
+        "INSERT INTO owner_limits(meter,ceiling,hard_ceiling,updated_at) VALUES('workers_ai_neurons_daily',250,2500,?)",
+        new Date().toISOString(),
+      );
+    });
+    const limited = await stub.fetch(new Request("https://fund.internal/internal/ops-chat", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "ops-chat-limited-0001" },
+      body: JSON.stringify({ question: "Explain the current operational hold.", history: [] }),
+    }));
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({ error: "OPS_CHAT_RESOURCE_UNAVAILABLE", state: "SETUP_HOLD" });
+    await runInDurableObject(stub, async (_instance, state) => {
+      const row = [...state.storage.sql.exec<{ period: string; ceiling: number; actual: number; reserved: number }>(
+        "SELECT period,ceiling,actual,reserved FROM resource_ledger WHERE meter='workers_ai_neurons_daily'",
+      )][0];
+      expect(row).toMatchObject({ period: new Date().toISOString().slice(0, 10), ceiling: 250, actual: 0, reserved: 0 });
+    });
+  });
+
+  it("paginates every same-date report revision without skipping a cutoff", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("tradebot-report-history-test"));
+    await stub.fetch(new Request("https://fund.internal/internal/status"));
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec("UPDATE fund_state SET run_id='run-history-test',status='SETUP_HOLD' WHERE singleton=1");
+      for (const [cutoff, character] of [[1, "a"], [2, "b"], [3, "c"]] as const) {
+        const editionId = `sha256:${character.repeat(64)}`;
+        state.storage.sql.exec(
+          "INSERT INTO report_editions(edition_id,run_id,period,period_id,source_sequence_cutoff,observed_through,payload_json,created_at) VALUES(?,'run-history-test','day','2026-12-22',?,'2026-12-22',?,?)",
+          editionId, cutoff, JSON.stringify({ editionId, sourceSequenceCutoff: cutoff }), new Date().toISOString(),
+        );
+      }
+    });
+
+    const first = await stub.fetch(new Request("https://fund.internal/internal/briefings?history=1&period=day&limit=2"));
+    const firstPage = await first.json<{ items: { sourceSequenceCutoff: number }[]; nextCursor: string }>();
+    expect(firstPage.items.map((item) => item.sourceSequenceCutoff)).toEqual([3, 2]);
+    expect(firstPage.nextCursor).toContain("2026-12-22|2|");
+
+    const second = await stub.fetch(new Request(`https://fund.internal/internal/briefings?history=1&period=day&limit=2&before=${encodeURIComponent(firstPage.nextCursor)}`));
+    const secondPage = await second.json<{ items: { sourceSequenceCutoff: number }[]; nextCursor: string | null }>();
+    expect(secondPage.items.map((item) => item.sourceSequenceCutoff)).toEqual([1]);
+    expect(secondPage.nextCursor).toBeNull();
+  });
+
+  it("publishes only after a completed snapshot and refreshes the projection on cache misses", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("tradebot-primary-fund-v1"));
+    await stub.fetch(new Request("https://fund.internal/internal/status"));
+
+    const refused = await stub.fetch(new Request("https://fund.internal/internal/publication", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "publication-refused-0001" },
+      body: JSON.stringify({ enabled: true }),
+    }));
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: "PUBLICATION_REQUIRES_COMPLETED_SESSION", enabled: false });
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      const observedAt = "2027-01-05T21:02:00.000Z";
+      state.storage.sql.exec(
+        "UPDATE fund_state SET status='RUNNING',run_id='run-publication-test',started_at=?,updated_at=? WHERE singleton=1",
+        observedAt, observedAt,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO account_snapshots(snapshot_id,run_id,sequence,revision,supersedes_snapshot_id,session_date,observed_at,gross_equity_usd,economic_equity_usd,cumulative_fees_usd,cumulative_operations_usd)
+         VALUES('publication-snapshot-1','run-publication-test',1,1,NULL,'2027-01-05',?,'100012.42','100012.34','0.03','0.05')`,
+        observedAt,
+      );
+    });
+
+    const eligible = await stub.fetch(new Request("https://fund.internal/internal/status"));
+    expect(await eligible.json()).toMatchObject({ publicationEligibility: { eligible: true, completedSessions: 1 } });
+
+    const enabled = await stub.fetch(new Request("https://fund.internal/internal/publication", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "publication-enabled-0001" },
+      body: JSON.stringify({ enabled: true }),
+    }));
+    expect(enabled.status).toBe(200);
+    expect(await enabled.json()).toMatchObject({
+      enabled: true,
+      sanitizedProjection: { economicEquityUsd: "100012.34", grossEquityUsd: "100012.42", sessions: 1 },
+    });
+
+    const firstMiss = await exports.default.fetch("https://publication-cache-one.test/summary.json");
+    expect(firstMiss.status).toBe(200);
+    expect(await firstMiss.json()).toMatchObject({ enabled: true, economicEquityUsd: "100012.34", sessions: 1 });
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO account_snapshots(snapshot_id,run_id,sequence,revision,supersedes_snapshot_id,session_date,observed_at,gross_equity_usd,economic_equity_usd,cumulative_fees_usd,cumulative_operations_usd)
+         VALUES('publication-snapshot-2','run-publication-test',2,1,NULL,'2027-01-06','2027-01-06T21:02:00.000Z','100020.10','100019.98','0.04','0.08')`,
+      );
+    });
+    const laterMiss = await exports.default.fetch("https://publication-cache-two.test/summary.json");
+    expect(await laterMiss.json()).toMatchObject({ enabled: true, economicEquityUsd: "100019.98", sessions: 2 });
+
+    const disabled = await stub.fetch(new Request("https://fund.internal/internal/publication", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "publication-disabled-0001" },
+      body: JSON.stringify({ enabled: false }),
+    }));
+    expect(disabled.status).toBe(200);
+    expect(await disabled.json()).toMatchObject({ enabled: false, sanitizedProjection: null });
+    const disabledRead = await stub.fetch(new Request("https://fund.internal/internal/public-summary"));
+    expect(await disabledRead.json()).toMatchObject({ enabled: false, aggregate: null });
+  });
+
+});

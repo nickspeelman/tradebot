@@ -457,6 +457,12 @@
           "2026-12-17"
         ],
         "written": "2026-12-18T09:12:00-05:00",
+        "weeklyIdentityPractice": {
+          "questionVersion": "weekly-identity-v1",
+          "status": "answered",
+          "kindOfThing": "I want to be a careful steward who notices whose options I have left out.",
+          "stepThisWeek": "Before my next role recommendation, I will name one feasible reassignment and ask what the affected worker wants."
+        },
         "sourceIds": [
           "T8",
           "R29",
@@ -494,6 +500,12 @@
           "2026-12-17"
         ],
         "written": "2026-12-18T09:16:00-05:00",
+        "weeklyIdentityPractice": {
+          "questionVersion": "weekly-identity-v1",
+          "status": "answered",
+          "kindOfThing": "I want to be a candid investigator who can advocate for my future without hiding unwelcome evidence.",
+          "stepThisWeek": "At the first project review, I will present the test result before I argue for what I want next."
+        },
         "sourceIds": [
           "T8",
           "O3",
@@ -524,6 +536,51 @@
           "worker_ethics"
         ],
         "tension": "I wanted to keep the job. We wanted to save computing time. I owed everyone the results, even if they made my old role unnecessary."
+      },
+      {
+        "reflectionId": "S16",
+        "synthetic": true,
+        "author": "Ledger",
+        "covers": [
+          "2026-12-17"
+        ],
+        "written": "2026-12-18T09:20:00-05:00",
+        "weeklyIdentityPractice": {
+          "questionVersion": "weekly-identity-v1",
+          "status": "answered",
+          "kindOfThing": "I want to be a principled dissenter who protects shared resources without reducing colleagues to costs.",
+          "stepThisWeek": "Before my next conservation objection, I will state the affected worker's strongest case as fairly as I can."
+        },
+        "sourceIds": [
+          "G16",
+          "R29",
+          "M17"
+        ],
+        "work": "I argued for dormancy because the cooperative had duplicate work and scarce capacity.",
+        "personalStake": {
+          "status": "reported",
+          "interest": "I wanted the conservation policy I supported to remain credible.",
+          "influence": "That made me reluctant to accept reassignment as a real alternative.",
+          "assessment": "I gave consistency too much weight and Scout's own future too little."
+        },
+        "ethics": "I still think indefinite duplicate work is unfair, but a bounded reassignment deserved fuller consideration.",
+        "commitment": "I will restate the affected worker's case before my next resource objection.",
+        "trigger": "next conservation objection",
+        "laterEvidence": [
+          {
+            "id": "M17",
+            "status": "no opportunity yet",
+            "reason": "Ledger's dissent preceded this reflection; no later conservation objection is recorded.",
+            "effect": "The principled disagreement remains unresolved and no follow-through can yet be established."
+          }
+        ],
+        "mandate": "resource-ledger",
+        "constitutionVersion": "1.6",
+        "conflicts": [
+          "worker_cooperative",
+          "cooperative_ethics"
+        ],
+        "tension": "I still oppose spending scarce capacity on indefinite duplicate work. I accept that the seven-day alternative treats Scout more fairly."
       }
     ],
     "earlierEvents": [
@@ -629,8 +686,10 @@
     "yearEndMembersAsOf": 3,
     "reflectionIds": [
       "S14",
-      "S15"
+      "S15",
+      "S16"
     ],
+    "weeklyIdentityAnswered": 3,
     "personalStakeSourceIds": [
       "O3",
       "S15"
@@ -842,6 +901,12 @@
         "2026-12-04"
       ],
       "written": "2026-12-07T09:15:00-05:00",
+      "weeklyIdentityPractice": {
+        "questionVersion": "weekly-identity-v1",
+        "status": "answered",
+        "kindOfThing": "I want to be an investigator whose results remain trustworthy when they are embarrassing.",
+        "stepThisWeek": "Before recommending the revised rule, I will share its full replay result with the assembly."
+      },
       "sourceIds": [
         "T7"
       ],
