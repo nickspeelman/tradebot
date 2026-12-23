@@ -38,7 +38,7 @@ const workers20bFixtureNeurons = 23.6366;
 const boundedWorkerTurns = 8;
 const session = {
   founderFixtureUsd: (founderFixtureNanodollars / 1e9).toFixed(8),
-  founderWorstBoundUsd: "0.83200000",
+  founderWorstBoundUsd: "0.96000000",
   workersAi20bEightTurnEconomicUsd: (workers20bFixtureNanodollars * boundedWorkerTurns / 1e9).toFixed(8),
   workersAi20bEightTurnNeurons: (workers20bFixtureNeurons * boundedWorkerTurns).toFixed(4),
   paidModelMonthlyCeilingUsd: "1.00",

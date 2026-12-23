@@ -70,7 +70,19 @@ interface FundProjection {
   readonly updatedAt: string;
 }
 
-interface StartBody { readonly applyRestrictions?: boolean }
+interface StartBody { readonly applyRestrictions?: boolean; readonly retryRejectedFounder?: boolean }
+
+// Only an explicit request validation rejection is evidence of no generation.
+// A timeout, truncated error or unknown transport outcome retains its hold.
+function invalidFounderSchema(message: unknown): boolean {
+  const prefix = "Provider request failed (400): ";
+  if (typeof message !== "string" || !message.startsWith(prefix)) return false;
+  try {
+    const { error } = JSON.parse(message.slice(prefix.length));
+    return error?.code === "invalid_json_schema" && error.type === "invalid_request_error"
+      && error.param === "text.format.schema";
+  } catch { return false; }
+}
 interface PauseBody { readonly hours?: 1 | 12 | 24 | 48; readonly until?: string; readonly indefinite?: boolean }
 interface WindowBody { readonly action?: "schedule" | "cancel"; readonly id?: string; readonly start?: string; readonly end?: string }
 
@@ -96,7 +108,7 @@ interface StoredBrokerOrderRequest {
   readonly extended_hours: false;
 }
 
-const FOUNDER_ACTION_SCHEMA = runtimeTurnJsonSchema();
+const FOUNDER_ACTION_SCHEMA = runtimeTurnJsonSchema(true);
 
 function json(data: unknown, status = 200, extra: HeadersInit = {}): Response {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
@@ -437,6 +449,27 @@ class CoordinatorEngine {
     );
   }
 
+  private rejectedFounder(projection: FundProjection): { period: string; hold: number } | null {
+    if (projection.status !== "SETUP_HOLD" || !projection.runId || !projection.accountId ||
+        projection.founderResponseId || projection.pauseUntil || !projection.startedAt) return null;
+    if ([...this.sql.exec("SELECT 1 FROM members LIMIT 1")].length) return null;
+    const effect = [...this.sql.exec<{ created_at: string }>(
+      "SELECT created_at FROM provider_effects WHERE effect_id=? AND kind='openai_founder' AND dispatch_state='unknown' AND provider_id IS NULL",
+      `founder:${projection.runId}`,
+    )][0];
+    if (!effect) return null;
+    const event = [...this.sql.exec<{ payload_json: string }>(
+      "SELECT payload_json FROM events WHERE kind='founder_call_unknown' AND actor='coordinator' AND generation=? AND occurred_at>=? ORDER BY seq DESC LIMIT 1",
+      projection.generation, effect.created_at,
+    )][0];
+    if (!event || !invalidFounderSchema(JSON.parse(event.payload_json).error)) return null;
+    const period = effect.created_at.slice(0, 7);
+    const ledger = [...this.sql.exec<{ unknown_exposure: number }>(
+      "SELECT unknown_exposure FROM resource_ledger WHERE meter='paid_model_nanodollars' AND period=? AND reserved=0", period,
+    )][0];
+    return ledger?.unknown_exposure === 800_000_000 ? { period, hold: ledger.unknown_exposure } : null;
+  }
+
   private statusPayload(): unknown {
     const projection = this.projection();
     const completedSessions = projection.runId === null ? 0 : Number([...this.sql.exec<{ count: number }>(
@@ -458,6 +491,7 @@ class CoordinatorEngine {
     };
     return {
       schemaVersion: 1, ...projection,
+      founderSchemaRetryAvailable: this.rejectedFounder(projection) !== null,
       mode: "production-paper-only", providerReadiness,
       startingBalanceUsd: "100000.00", publication: projection.publicEnabled ? "enabled" : "disabled",
       publicationEligibility: {
@@ -532,9 +566,10 @@ class CoordinatorEngine {
     if (prior?.response_json) return json(JSON.parse(prior.response_json), prior.response_status);
     if (prior) return json({ error: "MUTATION_ALREADY_IN_PROGRESS", retryAutomatically: false }, 409);
     const projection = this.projection();
-    if (projection.status !== "NOT_STARTED") return json({ error: "START_NOT_ALLOWED", state: projection.status }, 409);
-    if (!this.env.ALPACA_PAPER_KEY_ID || !this.env.ALPACA_PAPER_SECRET_KEY) return json({ error: "ALPACA_PAPER_CREDENTIALS_MISSING" }, 409);
     const body = await request.json<StartBody>();
+    const retry = body.retryRejectedFounder === true;
+    if (retry ? !this.rejectedFounder(projection) : projection.status !== "NOT_STARTED") return json({ error: "START_NOT_ALLOWED", state: projection.status }, 409);
+    if (!this.env.ALPACA_PAPER_KEY_ID || !this.env.ALPACA_PAPER_SECRET_KEY) return json({ error: "ALPACA_PAPER_CREDENTIALS_MISSING" }, 409);
     this.sql.exec("INSERT INTO idempotency(key,operation,response_json,response_status,created_at) VALUES(?,?,NULL,200,?)", key, "start", isoNow());
     let readiness: ReadinessResult;
     let startClock: Awaited<ReturnType<AlpacaPaperAdapter["clock"]>>;
@@ -543,6 +578,15 @@ class CoordinatorEngine {
     if (!readiness.cleanOpeningAccount) return this.finishIdempotent(key, { error: "CLEAN_100000_BASELINE_REQUIRED", ready: false }, 409);
     const openingAccount = readiness.account.id;
     const credit = readiness.recentActivities[0];
+    if (retry) {
+      const original = [...this.sql.exec<{ payload_json: string }>("SELECT payload_json FROM events WHERE kind='owner_start_confirmed' AND generation=? LIMIT 1", projection.generation)][0];
+      const baseline = original && JSON.parse(original.payload_json);
+      if (!baseline || openingAccount !== projection.accountId || !readiness.restrictionsEffective ||
+          baseline.openingCreditId !== (credit?.id ?? null) || baseline.openingCreditDate !== (credit?.transaction_time ?? null) ||
+          baseline.openingCreditType !== (credit?.activity_type ?? null)) {
+        return this.finishIdempotent(key, { error: "OPENING_ACCOUNT_CHANGED" }, 409);
+      }
+    }
     if (!readiness.restrictionsEffective) {
       if (body.applyRestrictions !== true) {
         return this.finishIdempotent(key, { error: "RESTRICTION_CONFIRMATION_REQUIRED", proposedConfigurationPatch: readiness.proposedConfigurationPatch, ready: false }, 409);
@@ -561,22 +605,41 @@ class CoordinatorEngine {
       }
     }
     const latest = this.projection();
-    if (latest.status !== "NOT_STARTED" || latest.generation !== projection.generation) return this.finishIdempotent(key, { error: "START_NOT_ALLOWED" }, 409);
+    const rejection = retry ? this.rejectedFounder(latest) : null;
+    if ((retry ? !rejection : latest.status !== "NOT_STARTED") || latest.generation !== projection.generation || latest.runId !== projection.runId) return this.finishIdempotent(key, { error: "START_NOT_ALLOWED" }, 409);
     if (!this.env.OPENAI_API_KEY) return this.finishIdempotent(key, { error: "OPENAI_API_KEY_MISSING" }, 409);
     const configuredPaidCeiling = [...this.sql.exec<{ ceiling: number }>("SELECT ceiling FROM owner_limits WHERE meter='paid_model_nanodollars'")][0]?.ceiling ?? 1_000_000_000;
-    const founderReservation = 800_000_000;
+    const founderReservation = 960_000_000; // 40k input including schema and overhead, 16k output
     if (founderReservation > configuredPaidCeiling) return this.finishIdempotent(key, { error: "FOUNDER_CALL_DOES_NOT_FIT_PAID_MODEL_LIMIT", requiredNanodollars: founderReservation, ceilingNanodollars: configuredPaidCeiling }, 409);
-    const runId = crypto.randomUUID();
-    const starting = this.updateProjection({ status: "STARTING", generation: projection.generation + 1, runId, accountId: readiness.account.id, startedAt: isoNow() });
-    this.sql.exec("INSERT OR IGNORE INTO accounting_state(singleton,settled_microusd,unsettled_microusd,reserved_microusd,broker_buying_power_microusd,updated_at) VALUES(1,100000000000,0,0,?,?)", decimalUsdToMicros(readiness.account.buying_power), isoNow());
-    this.recordEvent(`start:${key}`, "owner_start_confirmed", "operator", starting.generation, {
-      restrictionsApplied: body.applyRestrictions === true, startingCashUsd: "100000.00",
-      openingCreditId: credit?.id ?? null, openingCreditDate: credit?.transaction_time ?? null,
-      openingCreditType: credit?.activity_type ?? null,
-    });
+    const runId = rejection ? projection.runId! : crypto.randomUUID();
+    const effectId = rejection ? `founder:${runId}:schema-retry` : `founder:${runId}`;
     const period = isoNow().slice(0, 7);
-    this.sql.exec("INSERT OR IGNORE INTO resource_ledger(meter,period,actual,reserved,unknown_exposure,ceiling,updated_at) VALUES('paid_model_nanodollars',?,0,?,0,?,?)", period, founderReservation, configuredPaidCeiling, isoNow());
-    this.sql.exec("INSERT OR IGNORE INTO provider_effects(effect_id,kind,dispatch_state,request_digest,provider_id,created_at,updated_at) VALUES(?,?,?,?,NULL,?,?)", `founder:${runId}`, "openai_founder", "prepared", CONTRACT_DIGESTS.alignment, isoNow(), isoNow());
+    const meter = [...this.sql.exec<{actual:number;reserved:number;unknown_exposure:number;ceiling:number}>(
+      "SELECT actual,reserved,unknown_exposure,ceiling FROM resource_ledger WHERE meter='paid_model_nanodollars' AND period=?", period
+    )][0];
+    const released = rejection?.period === period ? rejection.hold : 0;
+    if (meter && (meter.reserved || meter.unknown_exposure !== released ||
+        meter.actual + founderReservation > Math.min(meter.ceiling, configuredPaidCeiling))) {
+      return this.finishIdempotent(key, { error: "FOUNDER_CALL_DOES_NOT_FIT_PAID_MODEL_LIMIT" }, 409);
+    }
+    const starting = this.ctx.storage.transactionSync(() => {
+      const active = this.updateProjection({ status: "STARTING", generation: projection.generation + 1, runId, accountId: readiness.account.id, startedAt: projection.startedAt ?? isoNow() });
+      if (rejection) {
+        this.sql.exec("UPDATE provider_effects SET dispatch_state='rejected',updated_at=? WHERE effect_id=?", isoNow(), `founder:${runId}`);
+        this.sql.exec("UPDATE resource_ledger SET unknown_exposure=unknown_exposure-?,updated_at=? WHERE meter='paid_model_nanodollars' AND period=?", rejection.hold, isoNow(), rejection.period);
+        this.recordEvent(`retry:${key}`, "owner_founder_schema_retry", "operator", active.generation, { rejected: "invalid_json_schema", releasedNanodollars: rejection.hold, period: rejection.period });
+      } else {
+        this.sql.exec("INSERT OR IGNORE INTO accounting_state(singleton,settled_microusd,unsettled_microusd,reserved_microusd,broker_buying_power_microusd,updated_at) VALUES(1,100000000000,0,0,?,?)", decimalUsdToMicros(readiness.account.buying_power), isoNow());
+        this.recordEvent(`start:${key}`, "owner_start_confirmed", "operator", active.generation, {
+          restrictionsApplied: body.applyRestrictions === true, startingCashUsd: "100000.00",
+          openingCreditId: credit?.id ?? null, openingCreditDate: credit?.transaction_time ?? null,
+          openingCreditType: credit?.activity_type ?? null,
+        });
+      }
+      this.sql.exec("INSERT INTO resource_ledger(meter,period,actual,reserved,unknown_exposure,ceiling,updated_at) VALUES('paid_model_nanodollars',?,0,?,0,?,?) ON CONFLICT(meter,period) DO UPDATE SET reserved=excluded.reserved,updated_at=excluded.updated_at", period, founderReservation, configuredPaidCeiling, isoNow());
+      this.sql.exec("INSERT INTO provider_effects(effect_id,kind,dispatch_state,request_digest,provider_id,created_at,updated_at) VALUES(?,?,?,?,NULL,?,?)", effectId, "openai_founder", "prepared", CONTRACT_DIGESTS.alignment, isoNow(), isoNow());
+      return active;
+    });
     const founderReflectionPlan = planReflection({
       workerId: "astra-founder", localDate: newYorkDate(new Date()), activeAgent: true,
       fundedOrdinaryTurn: true, materialWorkSinceLastNote: true, activeDay: true,
@@ -585,21 +648,27 @@ class CoordinatorEngine {
     });
     let response: OpenAIResponse;
     try {
-      this.sql.exec("UPDATE provider_effects SET dispatch_state='dispatched',updated_at=? WHERE effect_id=?", isoNow(), `founder:${runId}`);
+      this.sql.exec("UPDATE provider_effects SET dispatch_state='dispatched',updated_at=? WHERE effect_id=?", isoNow(), effectId);
       response = await new OpenAIAdapter(this.env.OPENAI_API_KEY).createResponse({
         model: "gpt-6.3-astra", invocation: buildTrustedContext(this.founderContext(runId, starting.generation, founderReflectionPlan)),
-        idempotencyKey: `tradebot_founder_${runId}`, maxOutputTokens: 16_000, schema: FOUNDER_ACTION_SCHEMA,
+        idempotencyKey: `tradebot_founder_${runId}${retry ? "_schema_retry" : ""}`, maxOutputTokens: 16_000, schema: FOUNDER_ACTION_SCHEMA,
       });
+      if (response.usage?.input_tokens == null || response.usage.output_tokens == null) throw new Error("USAGE_UNKNOWN");
     } catch (error) {
-      this.sql.exec("UPDATE provider_effects SET dispatch_state='unknown',updated_at=? WHERE effect_id=?", isoNow(), `founder:${runId}`);
-      this.sql.exec("UPDATE resource_ledger SET reserved=0,unknown_exposure=800000000,updated_at=? WHERE meter='paid_model_nanodollars' AND period=?", isoNow(), period);
-      const held = this.updateProjection({ status: "SETUP_HOLD" });
-      this.recordEvent(crypto.randomUUID(), "founder_call_unknown", "coordinator", held.generation, { error: error instanceof Error ? error.message : "UNKNOWN", retryAutomatically: false });
+      const rejected = invalidFounderSchema(error instanceof Error ? error.message : null);
+      this.sql.exec("UPDATE provider_effects SET dispatch_state=?,updated_at=? WHERE effect_id=?", rejected ? "rejected" : "unknown", isoNow(), effectId);
+      this.sql.exec("UPDATE resource_ledger SET reserved=reserved-?,unknown_exposure=unknown_exposure+?,updated_at=? WHERE meter='paid_model_nanodollars' AND period=?", founderReservation, rejected ? 0 : founderReservation, isoNow(), period);
+      const current = this.projection();
+      const held = current.status === "STARTING" && current.generation === starting.generation ? this.updateProjection({ status: "SETUP_HOLD" }) : current;
+      this.recordEvent(crypto.randomUUID(), rejected ? "founder_schema_rejected" : "founder_call_unknown", "coordinator", held.generation, { error: rejected ? "INVALID_JSON_SCHEMA" : "UNKNOWN", retryAutomatically: false });
+      if (rejected) return this.finishIdempotent(key, { error: "FOUNDER_SCHEMA_REJECTED", state: held.status, retryAutomatically: false }, 502);
       return this.finishIdempotent(key, { error: "FOUNDER_CALL_UNCERTAIN", state: held.status, runId, retryAutomatically: false }, 502);
     }
     const usageCost = estimateAstraNanodollars(response);
-    this.sql.exec("UPDATE resource_ledger SET actual=?,reserved=0,unknown_exposure=0,updated_at=? WHERE meter='paid_model_nanodollars' AND period=?", usageCost, isoNow(), period);
-    this.sql.exec("UPDATE provider_effects SET dispatch_state='reconciled',provider_id=?,updated_at=? WHERE effect_id=?", response.id, isoNow(), `founder:${runId}`);
+    this.sql.exec("UPDATE resource_ledger SET actual=actual+?,reserved=reserved-?,updated_at=? WHERE meter='paid_model_nanodollars' AND period=?", usageCost, founderReservation, isoNow(), period);
+    this.sql.exec("UPDATE provider_effects SET dispatch_state='reconciled',provider_id=?,updated_at=? WHERE effect_id=?", response.id, isoNow(), effectId);
+    const afterCall = this.projection();
+    if (afterCall.status !== "STARTING" || afterCall.generation !== starting.generation) return this.finishIdempotent(key, { error: "FOUNDER_AUTHORITY_CHANGED", state: afterCall.status }, 409);
     if (usageCost > configuredPaidCeiling) {
       const held = this.updateProjection({ status: "SETUP_HOLD", founderResponseId: response.id });
       this.recordEvent(crypto.randomUUID(), "paid_model_limit_exceeded", "coordinator", held.generation, { usageNanodollars: usageCost, ceilingNanodollars: configuredPaidCeiling, creditsIgnored: true });

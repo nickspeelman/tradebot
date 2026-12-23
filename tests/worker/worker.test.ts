@@ -1,9 +1,71 @@
 import { env, exports } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import "../../src/worker/index";
+import { FundCoordinator } from "../../src/worker/index";
 
 describe("Worker release boundary", () => {
+  it("recovers one documented schema rejection without repeating enrollment or releasing timeouts", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("founder-retry-schema"));
+    await stub.fetch("https://fund.internal/internal/status");
+    await runInDurableObject(stub, async (instance, state) => {
+      const sql = state.storage.sql;
+      const now = new Date().toISOString();
+      sql.exec("UPDATE fund_state SET status='SETUP_HOLD',generation=1,run_id='run1',account_id='paper1',started_at=?", now);
+      sql.exec("INSERT INTO provider_effects VALUES('founder:run1','openai_founder','unknown','digest',NULL,?,?)", now, now);
+      sql.exec("INSERT INTO resource_ledger VALUES('paid_model_nanodollars',?,0,0,800000000,1000000000,?)", now.slice(0,7), now);
+      sql.exec("INSERT INTO accounting_state VALUES(1,100000000000,0,0,100000000000,?)", now);
+      function event(id: string, kind: string, data: unknown) {
+        sql.exec("INSERT INTO events(event_id,kind,actor,occurred_at,recorded_at,generation,payload_json) VALUES(?,?,'coordinator',?,?,1,?)", id, kind, now, now, JSON.stringify(data));
+      }
+      event("opening", "owner_start_confirmed", { openingCreditId: "credit", openingCreditType: "JNLC", openingCreditDate: "2026-12-22" });
+      event("timeout", "founder_call_unknown", { error: "timeout" });
+      const coordinator = new FundCoordinator(state, { ...env, ALPACA_PAPER_KEY_ID: "fake", ALPACA_PAPER_SECRET_KEY: "fake", OPENAI_API_KEY: "fake" });
+      const status = () => coordinator.fetch(new Request("https://fund.internal/internal/status")).then(r => r.json());
+      expect(await status()).toMatchObject({ founderSchemaRetryAvailable: false });
+      event("rejected", "founder_call_unknown", { error: "Provider request failed (400): " + JSON.stringify({
+        error: { code: "invalid_json_schema", type: "invalid_request_error", param: "text.format.schema" }
+      }) });
+      expect(await status()).toMatchObject({ founderSchemaRetryAvailable: true });
+      const original = globalThis.fetch;
+      let calls = 0;
+      globalThis.fetch = async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (path === "/v1/responses") {
+          calls++;
+          const request = JSON.parse(String(init?.body));
+          expect(request.text.format.schema.$defs.weeklyIdentity.properties.questionVersion.type).toBe("string");
+          expect(JSON.stringify(request.text.format.schema)).not.toContain("oneOf");
+          expect(new TextEncoder().encode(String(init?.body)).length).toBeLessThan(38000);
+          return Response.json({ id: "resp_fake", status: "completed", usage: { input_tokens: 5000, output_tokens: 1000 }, output: [],
+            output_text: JSON.stringify({ summary: "Review later", actions: [], reflection: {
+              workAssessment: "Paused", ethicalAssessment: "Protected cash", nextPractice: "Review", observationTrigger: "Next turn",
+              remainingDisagreement: "", deferred: false, weeklyIdentityPractice: { questionVersion: "weekly-identity-v1",
+                status: "answered", kindOfThing: "Careful", stepThisWeek: "Review costs" }
+            } }) });
+        }
+        expect(init?.method).toBe("GET");
+        if (path === "/v2/account") return Response.json({ id: "paper1", status: "ACTIVE", cash: "100000", equity: "100000", buying_power: "100000", trading_blocked: false, account_blocked: false, created_at: "2026-12-22T15:00:00Z" });
+        if (path.endsWith("/configurations")) return Response.json({ max_margin_multiplier: "1", no_shorting: true });
+        if (path.endsWith("/activities")) return Response.json([{ id: "credit", activity_type: "JNLC", status: "executed", net_amount: "100000", date: "2026-12-22" }]);
+        if (path.endsWith("/clock")) return Response.json({ is_open: false, timestamp: now, next_open: new Date(Date.now()+86400000).toISOString(), next_close: new Date(Date.now()+108000000).toISOString() });
+        return Response.json([]);
+      };
+      try {
+        const start = (key: string, retry: boolean) => coordinator.fetch(new Request("https://fund.internal/internal/start", {
+          method: "POST", headers: { "idempotency-key": key, "content-type": "application/json" }, body: JSON.stringify({ retryRejectedFounder: retry })
+        }));
+        expect((await start("no-retry-request", false)).status).toBe(409);
+        expect(await (await start("retry-request", true)).json()).toMatchObject({ state: "RUNNING", runId: "run1" });
+        expect((await start("retry-request", true)).status).toBe(200);
+        expect((await start("retry-request-2", true)).status).toBe(409);
+        expect(calls).toBe(1);
+        expect([...sql.exec("SELECT * FROM members")]).toHaveLength(1);
+        expect([...sql.exec("SELECT * FROM resource_ledger WHERE meter='paid_model_nanodollars'")][0]).toMatchObject({ actual: 80000000, reserved: 0, unknown_exposure: 0 });
+      } finally {
+        globalThis.fetch = original;
+      }
+    });
+  });
   it("exposes only a harmless version and disabled public projection", async () => {
     const version = await exports.default.fetch("https://tradebot.test/version.json");
     expect(version.status).toBe(200);

@@ -288,13 +288,26 @@ describe("production runtime kernel", () => {
 
   it("exports a strict schema for every action and nested reflection field", () => {
     const schema = runtimeTurnJsonSchema() as {
-      properties: { actions: { items: { oneOf: unknown[] } }; reflection: unknown };
-      $defs: { reflection: { additionalProperties: boolean }; weeklyIdentity: { additionalProperties: boolean }; toolProgram: { additionalProperties: boolean } };
+      properties: { actions: { items: { anyOf: unknown[] } }; reflection: unknown };
+      $defs: { reflection: { additionalProperties: boolean }; weeklyIdentity: { additionalProperties: boolean } };
     };
-    expect(schema.properties.actions.items.oneOf).toHaveLength(11);
+    expect(schema.properties.actions.items.anyOf).toHaveLength(11);
     expect(schema.properties.reflection).toBeDefined();
     expect(schema.$defs.reflection.additionalProperties).toBe(false);
     expect(schema.$defs.weeklyIdentity.additionalProperties).toBe(false);
-    expect(schema.$defs.toolProgram.additionalProperties).toBe(false);
+    function check(node: any): void {
+      if (node.$ref) return expect(Object.keys(schema.$defs)).toContain(node.$ref.split("/").pop());
+      if (node.anyOf) return node.anyOf.forEach(check);
+      expect(typeof node.type).toBe("string");
+      for (const key of ["oneOf", "not", "uniqueItems", "const"]) expect(node).not.toHaveProperty(key);
+      if (node.type === "object") {
+        expect(node.additionalProperties).toBe(false);
+        expect(node.required).toEqual(Object.keys(node.properties));
+        Object.values(node.properties).forEach(check);
+      }
+      if (node.type === "array") check(node.items);
+    }
+    check(schema);
+    Object.values(schema.$defs).forEach(check);
   });
 });

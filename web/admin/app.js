@@ -107,6 +107,7 @@ function createSafetyPanel() {
   const statusBox = element("div", { className: "status-line" });
   const pill = element("span", { className: `status-pill ${state.lifecycle.toLowerCase()}`, text: state.lifecycle.replaceAll("_", " "), attrs: { id: "lifecycle-status" } });
   const check = state.readiness;
+  const recovery = state.lifecycle === "SETUP_HOLD" && state.productionStatus?.founderSchemaRetryAvailable === true;
   const blocked = check?.cleanOpeningAccount === false && state.lifecycle === "NOT_STARTED";
   const activity = check?.openingChecks?.activity?.map(a =>
     `${a.type} ${a.amount == null ? "" : money(a.amount)} (${a.matchesOpeningCredit ? "opening credit" : a.issue ?? "unverified origin"})`
@@ -120,7 +121,9 @@ function createSafetyPanel() {
         ? ` Start would apply only these disclosed paper restrictions: set the maximum margin multiplier to ${state.readiness.proposedConfigurationPatch.max_margin_multiplier ?? "1"} and no shorting to ${String(state.readiness.proposedConfigurationPatch.no_shorting ?? true)}. No unrelated account setting is changed.`
         : ` Readiness is incomplete: ${state.readiness.issue ?? state.readiness.error ?? "review the reported setup issue"}.`
     : "";
-  const text = state.lifecycle === "PAUSED"
+  const text = recovery
+    ? "OpenAI rejected the original response format before generation. Retry rechecks the enrolled paper account and sends one corrected paid founder request within the $1 monthly cap. No account settings will change."
+    : state.lifecycle === "PAUSED"
     ? `${mode === "offline-demo" ? "Offline fixture" : "Production run"} paused${state.pauseUntil ? ` until ${state.pauseUntil}` : " indefinitely"}. Holdings are retained; no missed work will replay.`
     : state.lifecycle === "STOPPED"
       ? "Operator stop recorded. No runtime work can resume from this state."
@@ -133,8 +136,8 @@ function createSafetyPanel() {
   const eligible = state.lifecycle === "NOT_STARTED" && check?.cleanOpeningAccount === true && state.productionStatus?.providerReadiness?.openai === true;
   const restrictionsProposed = eligible && Boolean(check?.proposedConfigurationPatch);
   const readinessAllowsStart = eligible && (check.ready === true || restrictionsProposed);
-  const startAction = readinessAllowsStart ? "start" : "readiness";
-  const startLabel = restrictionsProposed ? "Apply restrictions and Start" : readinessAllowsStart ? "Start confirmed setup" : state.readiness ? "Recheck readiness" : "Check readiness";
+  const startAction = recovery || readinessAllowsStart ? "start" : "readiness";
+  const startLabel = recovery ? "Retry founder once" : restrictionsProposed ? "Apply restrictions and Start" : readinessAllowsStart ? "Start confirmed setup" : state.readiness ? "Recheck readiness" : "Check readiness";
   const start = element("button", { text: mode === "offline-demo" ? "Start" : startLabel, attrs: { type: "button", "data-action": mode === "offline-demo" ? undefined : startAction, disabled: mode === "offline-demo" || (state.lifecycle !== "NOT_STARTED" && state.lifecycle !== "SETUP_HOLD") ? "" : undefined, title: mode === "offline-demo" ? "Offline fixtures cannot activate production" : "Read and confirm paper-account restrictions before activation" } });
   const pause = element("button", { className: "pause", text: "Pause 48 hours", attrs: { type: "button", "data-action": "pause", disabled: mode === "production" && state.lifecycle !== "RUNNING" ? "" : undefined } });
   const resume = element("button", { text: "Resume early", attrs: { type: "button", "data-action": "resume", disabled: state.lifecycle === "PAUSED" ? undefined : "" } });
@@ -211,7 +214,9 @@ async function handleControl(event) {
     const body = action === "pause"
       ? { hours: 48 }
       : action === "start"
-        ? { applyRestrictions: Boolean(state.readiness?.proposedConfigurationPatch) }
+        ? state.lifecycle === "SETUP_HOLD" && state.productionStatus?.founderSchemaRetryAvailable
+          ? { retryRejectedFounder: true }
+          : { applyRestrictions: Boolean(state.readiness?.proposedConfigurationPatch) }
         : action === "publication"
           ? { enabled: state.productionStatus?.publication !== "enabled" }
         : {};
@@ -220,7 +225,11 @@ async function handleControl(event) {
     state.pauseUntil = result.pauseUntil ?? result.until ?? null;
     if (state.productionStatus) state.productionStatus = { ...state.productionStatus, status: state.lifecycle, pauseUntil: state.pauseUntil, revision: result.revision ?? state.productionStatus.revision };
     if (action === "publication" && state.productionStatus) state.productionStatus.publication = result.enabled ? "enabled" : "disabled";
-    if (action === "start" && result.ok) state.readiness = null;
+    if (action === "start" && result.ok) {
+      state.readiness = null;
+      await loadProductionPeriod(state.period);
+      return;
+    }
     render();
   } catch (error) {
     const status = document.querySelector("#control-status");
@@ -1031,9 +1040,10 @@ async function loadProductionPeriod(period, preserveDeepLink = false) {
     state.productionStatus = status;
     state.lifecycle = status.status;
     state.pauseUntil = status.pauseUntil ?? null;
-    if (status.status === "NOT_STARTED" && status.runId === null) {
+    const recovery = status.status === "SETUP_HOLD" && status.founderSchemaRetryAvailable === true;
+    if ((status.status === "NOT_STARTED" && status.runId === null) || recovery) {
       stage = "displaying setup";
-      state.productionBriefing = { headline: "The experiment has not started.", coverage: "none" };
+      state.productionBriefing = { headline: recovery ? "Founder setup is on hold." : "The experiment has not started.", coverage: "none" };
       state.productionHistory = [];
       state.productionHistoryCursor = null;
       state.productionHistoryError = null;

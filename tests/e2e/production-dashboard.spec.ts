@@ -72,6 +72,34 @@ test("fresh installation shows setup even when all report endpoints are unavaila
   expect(reads).toEqual(["GET /admin/api/status"]);
 });
 
+test("only an explicit owner click requests recovery for a rejected founder schema", async ({ page }) => {
+  const posts: unknown[] = [];
+  await page.route("**/admin/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/admin/") {
+      const response = await route.fetch();
+      return route.fulfill({ response, body: (await response.text()).replace('data-mode="offline-demo"', 'data-mode="production"') });
+    }
+    if (path === "/admin/api/status") return route.fulfill({ json: {
+      schemaVersion: 1, status: "SETUP_HOLD", runId: "held", founderSchemaRetryAvailable: true,
+      providerReadiness: { openai: true, access: true, alpacaPaper: true }
+    } });
+    if (path === "/admin/api/start") {
+      posts.push(route.request().postDataJSON());
+      return route.fulfill({ status: 409, json: { error: "OPENING_ACCOUNT_CHANGED" } });
+    }
+    return route.continue();
+  });
+  await page.goto("/admin/");
+  const retry = page.getByRole("button", { name: "Retry founder once" });
+  await expect(retry).toBeVisible();
+  expect(posts).toEqual([]);
+  await retry.click();
+  await expect(retry).toBeDisabled();
+  await expect(page.locator("#control-status")).toContainText("OPENING_ACCOUNT_CHANGED");
+  expect(posts).toEqual([{ retryRejectedFounder: true }]);
+});
+
 test("an unverified activity blocks Start even with proposed restrictions", async ({ page }) => {
   let clean = false;
   await page.route("**/admin/**", async route => {

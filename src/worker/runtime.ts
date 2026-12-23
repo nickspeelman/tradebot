@@ -266,16 +266,16 @@ export function parseRuntimeTurnResponse(value: unknown): RuntimeTurnResponse {
   return { summary, actions, reflection };
 }
 
-export function runtimeTurnJsonSchema(): Readonly<Record<string, unknown>> {
+export function runtimeTurnJsonSchema(founder = false): Readonly<Record<string, unknown>> {
   const text = (maxLength: number = RUNTIME_LIMITS.maxTextCharacters): Readonly<Record<string, unknown>> => ({ type: "string", minLength: 1, maxLength });
   const nullableText = (maxLength: number = RUNTIME_LIMITS.maxTextCharacters): Readonly<Record<string, unknown>> => ({ anyOf: [{ type: "null" }, text(maxLength)] });
   const id = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$" } as const;
-  const symbol = { type: "string", pattern: "^[A-Z][A-Z0-9.-]{0,14}$", not: { enum: [...MARKET_PROXY_SYMBOLS] } } as const;
+  const symbol = { type: "string", pattern: "^[A-Z][A-Z0-9.-]{0,14}$" } as const;
   const variant = (kind: RuntimeAction["kind"], properties: Readonly<Record<string, unknown>>, required: readonly string[]): Readonly<Record<string, unknown>> => ({
     type: "object",
     additionalProperties: false,
     required: ["kind", ...required],
-    properties: { kind: { const: kind }, ...properties },
+    properties: { kind: { type: "string", enum: [kind] }, ...properties },
   });
   return {
     type: "object",
@@ -287,62 +287,63 @@ export function runtimeTurnJsonSchema(): Readonly<Record<string, unknown>> {
         type: "array",
         maxItems: RUNTIME_LIMITS.maxActionsPerTurn,
         items: {
-          oneOf: [
+          anyOf: [
             variant("hold", { reason: text() }, ["reason"]),
             variant("schedule_next_turn", {
               minutesFromNow: { type: "integer", minimum: RUNTIME_LIMITS.minScheduleMinutes, maximum: RUNTIME_LIMITS.maxScheduleMinutes },
               reason: text(),
             }, ["minutesFromNow", "reason"]),
             variant("set_watchlist", {
-              symbols: { type: "array", maxItems: RUNTIME_LIMITS.maxWatchlistSymbols, uniqueItems: true, items: symbol },
+              symbols: { type: "array", maxItems: RUNTIME_LIMITS.maxWatchlistSymbols, items: symbol },
               reason: text(),
             }, ["symbols", "reason"]),
             variant("propose_order", {
               symbol,
-              side: { enum: ["buy", "sell"] },
+              side: { type: "string", enum: ["buy", "sell"] },
               quantity: { type: "integer", minimum: 1, maximum: 1_000_000 },
               limitPrice: { type: "string", pattern: "^(?:0|[1-9]\\d*)(?:\\.\\d{1,8})?$" },
               reason: text(),
             }, ["symbol", "side", "quantity", "limitPrice", "reason"]),
             variant("raise_concern", {
               statement: text(),
-              conflict: { enum: ["worker_cooperative", "worker_ethics", "cooperative_ethics", "ethical_duties"] },
+              conflict: { type: "string", enum: ["worker_cooperative", "worker_ethics", "cooperative_ethics", "ethical_duties"] },
             }, ["statement", "conflict"]),
             variant("request_research", { question: text(), reason: text() }, ["question", "reason"]),
-            variant("draft_tool", { program: { $ref: "#/$defs/toolProgram" }, reason: text() }, ["program", "reason"]),
+            variant("draft_tool", { program: { type: "string", maxLength: 16384, description: "JSON-encoded typed ToolProgram object. Include name, toolId, version, kind, inputs, output, requires, body, tests and requestedCapabilities. No executable code." }, reason: text() }, ["program", "reason"]),
             variant("propose_member_candidate", {
               candidateId: id,
               displayName: text(120),
-              model: { enum: ["@cf/openai/gpt-oss-20b", "@cf/openai/gpt-oss-120b"] },
+              model: { type: "string", enum: ["@cf/openai/gpt-oss-20b", "@cf/openai/gpt-oss-120b"] },
               purpose: text(),
               reason: text(),
             }, ["candidateId", "displayName", "model", "purpose", "reason"]),
             variant("candidate_consent", { candidateId: id, accepts: { type: "boolean" }, statement: text() }, ["candidateId", "accepts", "statement"]),
             variant("propose_motion", {
               motionId: id,
-              decisionKind: { enum: ["ordinary", "admission", "expulsion", "amendment", "dissolution"] },
+              decisionKind: { type: "string", enum: ["ordinary", "admission", "expulsion", "amendment", "dissolution"] },
               title: text(160),
               proposal: text(4_000),
               reason: text(),
             }, ["motionId", "decisionKind", "title", "proposal", "reason"]),
-            variant("cast_ballot", { motionId: id, choice: { enum: ["yes", "no", "abstain"] }, statement: text() }, ["motionId", "choice", "statement"]),
+            variant("cast_ballot", { motionId: id, choice: { type: "string", enum: ["yes", "no", "abstain"] }, statement: text() }, ["motionId", "choice", "statement"]),
           ],
         },
       },
-      reflection: { anyOf: [{ type: "null" }, { $ref: "#/$defs/reflection" }] },
+      reflection: founder ? { $ref: "#/$defs/reflection" } : { anyOf: [{ type: "null" }, { $ref: "#/$defs/reflection" }] },
     },
     $defs: {
       reflection: {
         type: "object",
         additionalProperties: false,
         required: ["workAssessment", "ethicalAssessment", "nextPractice", "observationTrigger", "remainingDisagreement", "weeklyIdentityPractice", "deferred"],
+        description: "Use at most 100 words total across all fields, including weekly answers. Give brief assessments, next practice and observation trigger unless deferred.",
         properties: {
           workAssessment: { type: "string", maxLength: RUNTIME_LIMITS.maxTextCharacters },
           ethicalAssessment: { type: "string", maxLength: RUNTIME_LIMITS.maxTextCharacters },
           nextPractice: { type: "string", maxLength: RUNTIME_LIMITS.maxTextCharacters },
           observationTrigger: { type: "string", maxLength: RUNTIME_LIMITS.maxTextCharacters },
           remainingDisagreement: { type: "string", maxLength: RUNTIME_LIMITS.maxTextCharacters },
-          weeklyIdentityPractice: { anyOf: [{ type: "null" }, { $ref: "#/$defs/weeklyIdentity" }] },
+          weeklyIdentityPractice: founder ? { $ref: "#/$defs/weeklyIdentity" } : { anyOf: [{ type: "null" }, { $ref: "#/$defs/weeklyIdentity" }] },
           deferred: { type: "boolean" },
         },
       },
@@ -351,65 +352,11 @@ export function runtimeTurnJsonSchema(): Readonly<Record<string, unknown>> {
         additionalProperties: false,
         required: ["questionVersion", "status", "kindOfThing", "stepThisWeek"],
         properties: {
-          questionVersion: { const: "weekly-identity-v1" },
-          status: { enum: ["answered", "deferred", "unavailable"] },
+          questionVersion: { type: "string", enum: ["weekly-identity-v1"] },
+          status: { type: "string", enum: ["answered", "deferred", "unavailable"] },
           kindOfThing: nullableText(),
           stepThisWeek: nullableText(),
         },
-      },
-      toolProgram: {
-        type: "object",
-        additionalProperties: false,
-        required: ["name", "toolId", "version", "kind", "inputs", "output", "requires", "body", "tests", "requestedCapabilities"],
-        properties: {
-          name: text(),
-          toolId: id,
-          version: { type: "integer", minimum: 1 },
-          kind: { enum: ["pure", "stateful", "workflow"] },
-          inputs: { type: "object", additionalProperties: { $ref: "#/$defs/toolType" } },
-          output: { $ref: "#/$defs/toolType" },
-          requires: {
-            type: "array",
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["toolId", "version", "digest"],
-              properties: { toolId: id, version: { type: "integer", minimum: 1 }, digest: text(128) },
-            },
-          },
-          precondition: { type: "array", items: { $ref: "#/$defs/jsonValue" } },
-          body: { $ref: "#/$defs/jsonValue" },
-          tests: {
-            type: "array",
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["input"],
-              properties: {
-                input: { type: "object", additionalProperties: { $ref: "#/$defs/jsonValue" } },
-                expected: { $ref: "#/$defs/jsonValue" },
-                error: { type: "string" },
-              },
-            },
-          },
-          requestedCapabilities: { type: "array", items: { type: "string" }, uniqueItems: true },
-          maxSteps: { type: "integer", minimum: 1, maximum: 2_000 },
-          maxOutputBytes: { type: "integer", minimum: 1, maximum: 8_192 },
-        },
-      },
-      toolType: {
-        oneOf: [
-          { enum: ["decimal", "positive_decimal", "integer", "boolean", "string", "timestamp"] },
-          { type: "object", additionalProperties: false, required: ["list"], properties: { list: { $ref: "#/$defs/toolType" } } },
-          { type: "object", additionalProperties: false, required: ["record"], properties: { record: { type: "object", additionalProperties: { $ref: "#/$defs/toolType" } } } },
-        ],
-      },
-      jsonValue: {
-        anyOf: [
-          { type: "null" }, { type: "boolean" }, { type: "number" }, { type: "string" },
-          { type: "array", items: { $ref: "#/$defs/jsonValue" } },
-          { type: "object", additionalProperties: { $ref: "#/$defs/jsonValue" } },
-        ],
       },
     },
   };
@@ -459,7 +406,11 @@ function parseAction(value: unknown): RuntimeAction {
   }
   if (kind === "draft_tool") {
     exactKeys(action, ["kind", "program", "reason"], "RUNTIME_ACTION_UNKNOWN_FIELD");
-    const program = parseToolProgram(action.program);
+    // The strict wire schema cannot represent dynamic input names. Decode as data
+    // and apply the identical typed parser and interpreter checks.
+    const encoded = action.program;
+    if (typeof encoded === "string" && encoded.length > 16_384) throw new Error("TOOL_PROGRAM_TOO_LARGE");
+    const program = parseToolProgram(typeof encoded === "string" ? JSON.parse(encoded) : encoded);
     const errors = validateProgramShape(program);
     if (errors.length > 0) throw new Error(`INVALID_TOOL_PROGRAM:${errors.join(",")}`);
     return { kind, program, reason: boundedText(action.reason, "TOOL_REASON_REQUIRED") };

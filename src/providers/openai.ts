@@ -48,6 +48,19 @@ export class OpenAIAdapter {
     assertProtectedPurpose(options.invocation.instructions);
     if (!/^[-A-Za-z0-9_:]{8,128}$/.test(options.idempotencyKey)) throw new Error("INVALID_IDEMPOTENCY_KEY");
     if (!Number.isInteger(options.maxOutputTokens) || options.maxOutputTokens < 128 || options.maxOutputTokens > 20_000) throw new Error("INVALID_OUTPUT_BOUND");
+    const body = JSON.stringify({
+      model: options.model,
+      instructions: options.invocation.instructions,
+      input: JSON.stringify(options.invocation.input),
+      max_output_tokens: options.maxOutputTokens,
+      reasoning: { effort: "low" },
+      tools: [],
+      store: false,
+      text: { format: { type: "json_schema", name: "tradebot_actions", strict: true, schema: options.schema } },
+    });
+    if (options.invocation.path === "founder" && new TextEncoder().encode(body).length > 38_000) {
+      throw new Error("FOUNDER_INPUT_LIMIT");
+    }
     const value = await fetchJson<unknown>({
       fetchImpl: this.fetchImpl,
       expectedOrigin: OPENAI_ORIGIN,
@@ -59,16 +72,7 @@ export class OpenAIAdapter {
           "content-type": "application/json",
           "Idempotency-Key": options.idempotencyKey,
         },
-        body: JSON.stringify({
-          model: options.model,
-          instructions: options.invocation.instructions,
-          input: JSON.stringify(options.invocation.input),
-          max_output_tokens: options.maxOutputTokens,
-          reasoning: { effort: "low" },
-          tools: [],
-          store: false,
-          text: { format: { type: "json_schema", name: "tradebot_actions", strict: true, schema: options.schema } },
-        }),
+        body,
       },
     });
     return parseOpenAIResponse(value);
