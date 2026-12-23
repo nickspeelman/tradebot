@@ -15,6 +15,7 @@ import { completedSessionAtObservation, planSessionCloseReconciliation, resumeRe
 import {
   AlpacaPaperAdapter,
   openingCredit,
+  openingCreditIssue,
   type AlpacaAsset,
   type AlpacaCalendarDay,
   type AlpacaOrder,
@@ -502,6 +503,7 @@ class CoordinatorEngine {
           amount: a.net_amount ?? null,
           executed: a.status === "executed",
           matchesOpeningCredit: openingCredit(result.account, a),
+          issue: openingCreditIssue(result.account, a),
         })),
       },
       cleanOpeningAccountRequired: !enrolled,
@@ -553,6 +555,7 @@ class CoordinatorEngine {
       }
       if (!readiness.restrictionsEffective) return this.finishIdempotent(key, { error: "BROKER_RESTRICTIONS_NOT_EFFECTIVE" }, 409);
       if (!readiness.cleanOpeningAccount || readiness.account.id !== openingAccount ||
+          readiness.recentActivities[0]?.activity_type !== credit?.activity_type ||
           readiness.recentActivities[0]?.id !== credit?.id || readiness.recentActivities[0]?.transaction_time !== credit?.transaction_time) {
         return this.finishIdempotent(key, { error: "OPENING_ACCOUNT_CHANGED" }, 409);
       }
@@ -569,6 +572,7 @@ class CoordinatorEngine {
     this.recordEvent(`start:${key}`, "owner_start_confirmed", "operator", starting.generation, {
       restrictionsApplied: body.applyRestrictions === true, startingCashUsd: "100000.00",
       openingCreditId: credit?.id ?? null, openingCreditDate: credit?.transaction_time ?? null,
+      openingCreditType: credit?.activity_type ?? null,
     });
     const period = isoNow().slice(0, 7);
     this.sql.exec("INSERT OR IGNORE INTO resource_ledger(meter,period,actual,reserved,unknown_exposure,ceiling,updated_at) VALUES('paid_model_nanodollars',?,0,?,0,?,?)", period, founderReservation, configuredPaidCeiling, isoNow());
@@ -1095,6 +1099,7 @@ class CoordinatorEngine {
       const baseline = [...this.sql.exec<{ payload_json: string }>("SELECT payload_json FROM events WHERE kind='owner_start_confirmed' ORDER BY seq LIMIT 1")][0];
       const pinned = baseline ? JSON.parse(baseline.payload_json) : null;
       const verifiedCredit = result.recentActivities.find(a => a.id === pinned?.openingCreditId &&
+        a.activity_type === (pinned?.openingCreditType ?? "CSD") &&
         a.transaction_time === pinned?.openingCreditDate && openingCredit(result.account, a));
       activityAssessment = assessBrokerActivityWindow(result.recentActivities, ownedProviderIds, watermark, 100, verifiedCredit?.id);
     } catch (error) {

@@ -109,7 +109,7 @@ function createSafetyPanel() {
   const check = state.readiness;
   const blocked = check?.cleanOpeningAccount === false && state.lifecycle === "NOT_STARTED";
   const activity = check?.openingChecks?.activity?.map(a =>
-    `${a.type} ${a.amount == null ? "" : money(a.amount)} (${a.executed ? "executed" : "execution unverified"}, ${a.matchesOpeningCredit ? "opening credit" : "unverified origin"})`
+    `${a.type} ${a.amount == null ? "" : money(a.amount)} (${a.matchesOpeningCredit ? "opening credit" : a.issue ?? "unverified origin"})`
   ).join(", ");
   const readinessNote = blocked
     ? ` Start blocked. Check the $100,000 cash and equity, account restrictions, positions (${check.positions}), open orders (${check.openOrders}) and recent activities (${check.recentActivities}). ${activity ?? ""}`

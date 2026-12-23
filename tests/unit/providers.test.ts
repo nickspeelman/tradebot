@@ -24,8 +24,8 @@ const orderResponse = {
 };
 
 describe("paper-only provider boundary", () => {
-  it("recognizes only a single executed opening credit on the creation date", async () => {
-    const credit = { id: "opening", activity_type: "CSD", net_amount: "100000.00", date: "2026-12-18", status: "executed" };
+  it.each(["CSD", "JNLC"])("recognizes only a single executed %s opening credit on the creation date", async activity_type => {
+    const credit = { id: "opening", activity_type, net_amount: "100000.00", date: "2026-12-18", status: "executed" };
     let activities = [credit];
     const broker = new AlpacaPaperAdapter({ keyId: "k", secretKey: "s" }, async input => {
       const path = new URL(String(input)).pathname;
@@ -34,7 +34,7 @@ describe("paper-only provider boundary", () => {
       return json(path.endsWith("/activities") ? activities : []);
     });
     expect(await broker.readiness()).toMatchObject({ cleanOpeningAccount: true, restrictionsEffective: false });
-    for (const patch of [{ status: "pending" }, { status: "" }, { net_amount: "100000.01" }, { activity_type: "JNLC" }, { date: "2026-12-19" }]) {
+    for (const patch of [{ status: "pending" }, { status: "" }, { net_amount: "100000.01" }, { activity_type: "JNLS" }, { order_id: "external" }, { date: "2026-12-19" }]) {
       activities = [{ ...credit, ...patch }];
       expect((await broker.readiness()).cleanOpeningAccount).toBe(false);
     }

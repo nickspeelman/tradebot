@@ -85,7 +85,8 @@ test("an unverified activity blocks Start even with proposed restrictions", asyn
     } });
     if (path === "/admin/api/readiness") return route.fulfill({ json: {
       ready: false, cleanOpeningAccount: clean, positions: 0, openOrders: 0, recentActivities: 1,
-      openingChecks: { activity: [{ type: "CSD", amount: "100000", executed: false }] },
+      openingChecks: { activity: [{ type: "JNLC", amount: "100000", executed: true, matchesOpeningCredit: clean,
+        issue: clean ? null : "activity date differs from account creation" }] },
       proposedConfigurationPatch: { max_margin_multiplier: "1", no_shorting: true }
     } });
     if (path === "/admin/api/start") return route.fulfill({ status: 409, json: { error: "OPENING_ACCOUNT_CHANGED" } });
@@ -94,7 +95,8 @@ test("an unverified activity blocks Start even with proposed restrictions", asyn
   await page.goto("/admin/");
   await page.getByRole("button", { name: "Check readiness", exact: true }).click();
   await expect(page.locator("#control-status")).toContainText("Start blocked");
-  await expect(page.locator("#control-status")).toContainText("CSD");
+  await expect(page.locator("#control-status")).toContainText("JNLC");
+  await expect(page.locator("#control-status")).toContainText("activity date differs from account creation");
   await expect(page.locator('[data-action="start"]')).toHaveCount(0);
   clean = true;
   await page.getByRole("button", { name: "Recheck readiness" }).click();

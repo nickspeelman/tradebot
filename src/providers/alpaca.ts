@@ -123,14 +123,20 @@ export interface AlpacaBarsResponse {
 
 // A completed opening credit explains the starting cash. It never adds cash.
 export function openingCredit(account: AlpacaAccount, activity: AlpacaActivity): boolean {
-  if (activity.activity_type !== "CSD" || activity.status !== "executed"
-    || !/^100000(?:\.0+)?$/.test(activity.net_amount ?? "")
-    || activity.order_id || activity.symbol || activity.qty !== null || activity.price !== null
-    || !account.created_at || !activity.transaction_time) return false;
+  return openingCreditIssue(account, activity) === null;
+}
+
+export function openingCreditIssue(account: AlpacaAccount, activity: AlpacaActivity): string | null {
+  if (activity.activity_type !== "CSD" && activity.activity_type !== "JNLC") return "unexpected activity type";
+  if (activity.status !== "executed") return "execution unverified";
+  if (!/^100000(?:\.0+)?$/.test(activity.net_amount ?? "")) return "amount differs from opening balance";
+  if (activity.order_id || activity.symbol || activity.qty !== null || activity.price !== null) return "trade fields present";
+  if (!account.created_at || !activity.transaction_time) return "missing creation or activity date";
   const created = new Date(account.created_at);
-  if (!Number.isFinite(created.valueOf()) || !/^\d{4}-\d{2}-\d{2}T/.test(account.created_at)) return false;
+  if (!Number.isFinite(created.valueOf()) || !/^\d{4}-\d{2}-\d{2}T/.test(account.created_at)) return "invalid account creation date";
   const nyDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" }).format(created);
-  return activity.transaction_time === nyDate || activity.transaction_time === created.toISOString().slice(0, 10);
+  return activity.transaction_time === nyDate || activity.transaction_time === created.toISOString().slice(0, 10)
+    ? null : "activity date differs from account creation";
 }
 
 export interface ReadinessResult {

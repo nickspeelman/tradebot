@@ -58,7 +58,7 @@ Keep Squarespace nameservers and every other record unchanged. Wait for authorit
 
 ## 4. Readiness and Start
 
-Use **Check readiness** before starting. A proposed restriction alone does not establish eligibility. If **Start blocked** appears, check the private activity summary and the Alpaca paper activity ledger. Do not reset, fund or replace the account. A single executed CSD for exactly $100,000 on the account creation date (New York or UTC), with no trade fields, can explain the default balance. Missing evidence, other activity or blocked accounts prevent enrollment. No credit is added to the $100,000. Reconciliation recognizes only the original recorded ID and date with the same qualifying evidence.
+Use **Check readiness** before starting. A proposed restriction alone does not establish eligibility. If **Start blocked** appears, check the private activity summary and the Alpaca paper activity ledger. Do not reset, fund or replace the account. A single executed CSD (cash deposit) or JNLC (cash journal) for exactly $100,000 on the account creation date (New York or UTC), with no trade fields, can explain the default balance. Missing evidence, other activity or blocked accounts prevent enrollment. No credit is added to the $100,000. Reconciliation recognizes only the original recorded ID, type and date with the same qualifying evidence.
 
 If a control request fails, keep the displayed error code and verify the private status and event history before taking further action. Never repeat Start to diagnose an uncertain response.
 

@@ -36,7 +36,7 @@ export function assessBrokerActivityWindow(
       throw new Error(seen.has(activity.id) ? "DUPLICATE_ACTIVITY_ID" : "ACTIVITY_ID_INVALID");
     }
     seen.add(activity.id);
-    if (activity.activity_type === "CSD" && activity.id === verifiedOpeningCreditId) continue;
+    if ((activity.activity_type === "CSD" || activity.activity_type === "JNLC") && activity.id === verifiedOpeningCreditId) continue;
     if (activity.activity_type === "FILL") {
       if (activity.order_id === null || !ownedProviderIds.has(activity.order_id)) {
         interventions.push({ type: activity.activity_type, reason: "UNOWNED_ORDER_ACTIVITY" });
