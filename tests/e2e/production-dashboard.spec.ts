@@ -47,6 +47,31 @@ const report = {
   editionId: `sha256:${"a".repeat(64)}`,
 };
 
+test("fresh installation shows setup even when all report endpoints are unavailable", async ({ page }) => {
+  const reads: string[] = [];
+  await page.route("**/admin/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/admin/") {
+      const response = await route.fetch();
+      return route.fulfill({ response, body: (await response.text()).replace('data-mode="offline-demo"', 'data-mode="production"') });
+    }
+    if (!path.startsWith("/admin/api/")) return route.continue();
+    reads.push(route.request().method() + " " + path);
+    if (path !== "/admin/api/status") return route.fulfill({ status: 503 });
+    return route.fulfill({ json: {
+      schemaVersion: 1, status: "NOT_STARTED", runId: null, revision: 0, generation: 0,
+      startingBalanceUsd: "100000.00", publication: "disabled", updatedAt: "2026-12-23T15:14:24.329Z",
+      providerReadiness: { access: true, alpacaPaper: false, openai: false },
+      balances: { settledCashUsd: null, cashAvailableForPurchasesUsd: null, reportedBuyingPowerUsd: null }
+    } });
+  });
+  await page.goto("/admin/");
+  await expect(page.getByRole("heading", { name: "The experiment has not started." })).toBeVisible();
+  await expect(page.getByText("Missing", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Configured", { exact: true })).toBeVisible();
+  expect(reads).toEqual(["GET /admin/api/status"]);
+});
+
 test("production reads render chart, report history, participant costs and weekly identity coverage", async ({ page }) => {
   const mutationRequests: string[] = [];
   page.on("request", (request) => {

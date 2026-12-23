@@ -1005,7 +1005,29 @@ function renderProduction() {
 
 async function loadProductionPeriod(period, preserveDeepLink = false) {
   app?.setAttribute("aria-busy", "true");
+  let stage = "loading owner status";
   try {
+    const response = await fetch("/admin/api/status", { credentials: "same-origin", redirect: "error", cache: "no-store", headers: { Accept: "application/json" } });
+    if (!response.ok) {
+      stage += ` (HTTP ${response.status})`;
+      throw new Error("Status unavailable");
+    }
+    const status = await response.json();
+    if (status.schemaVersion !== 1 || typeof status.status !== "string") throw new Error("Invalid status");
+    state.productionStatus = status;
+    state.lifecycle = status.status;
+    state.pauseUntil = status.pauseUntil ?? null;
+    if (status.status === "NOT_STARTED" && status.runId === null) {
+      stage = "displaying setup";
+      state.productionBriefing = { headline: "The experiment has not started.", coverage: "none" };
+      state.productionHistory = [];
+      state.productionHistoryCursor = null;
+      state.productionHistoryError = null;
+      state.productionCosts = null;
+      renderProduction();
+      return;
+    }
+    stage = "loading report data";
     const linked = new URL(window.location.href);
     linked.searchParams.set("period", period);
     if (!preserveDeepLink) {
@@ -1017,28 +1039,30 @@ async function loadProductionPeriod(period, preserveDeepLink = false) {
     if (preserveDeepLink && linked.searchParams.get("revision")) briefingQuery.set("revision", linked.searchParams.get("revision"));
     else if (preserveDeepLink && linked.searchParams.get("date")) briefingQuery.set("date", linked.searchParams.get("date"));
     const historyQuery = new URLSearchParams({ period, limit: "5" });
-    const [statusResponse, briefingResponse, costsResponse, historyResponse] = await Promise.all([
-      fetch("/admin/api/status", { credentials: "same-origin", redirect: "error", cache: "no-store", headers: { Accept: "application/json" } }),
+    const [briefingResponse, costsResponse, historyResponse] = await Promise.all([
       fetch(`/admin/api/briefings?${briefingQuery}`, { credentials: "same-origin", redirect: "error", cache: "no-store", headers: { Accept: "application/json" } }),
       fetch("/admin/api/costs", { credentials: "same-origin", redirect: "error", cache: "no-store", headers: { Accept: "application/json" } }),
       fetch(`/admin/api/briefings/history?${historyQuery}`, { credentials: "same-origin", redirect: "error", cache: "no-store", headers: { Accept: "application/json" } })
     ]);
-    if (!statusResponse.ok || !briefingResponse.ok || !costsResponse.ok || !historyResponse.ok) throw new Error("Private state endpoint unavailable");
-    state.productionStatus = await statusResponse.json();
+    for (const [name, result] of [["briefing", briefingResponse], ["costs", costsResponse], ["history", historyResponse]]) {
+      if (!result.ok) {
+        stage = `loading ${name} (HTTP ${result.status})`;
+        throw new Error("Private state endpoint unavailable");
+      }
+    }
     state.productionBriefing = await briefingResponse.json();
     state.productionCosts = await costsResponse.json();
     const historyPayload = await historyResponse.json();
     state.productionHistory = Array.isArray(historyPayload.items) ? historyPayload.items : [];
     state.productionHistoryCursor = historyPayload.nextCursor ?? null;
     state.productionHistoryError = null;
-    state.lifecycle = String(state.productionStatus.status ?? "UNKNOWN");
-    state.pauseUntil = state.productionStatus.pauseUntil ?? null;
+    stage = "displaying the report";
     renderProduction();
   } catch {
     reportRoot?.replaceChildren();
     const container = element("section", { className: "content" });
     container.append(
-      element("h2", { text: "The private status is unavailable" }),
+      element("h2", { text: `The console encountered a problem while ${stage}.` }),
       element("p", { text: "No report was reconstructed and no experiment action was attempted. Verify the Access session and Worker deployment." })
     );
     reportRoot?.append(container);
