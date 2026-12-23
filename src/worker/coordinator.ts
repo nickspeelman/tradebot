@@ -14,6 +14,7 @@ import { decisionThreshold } from "../fund/governance";
 import { completedSessionAtObservation, planSessionCloseReconciliation, resumeReconciliationAllowsRuntime, settlementDatesForTrades } from "../fund/session-close";
 import {
   AlpacaPaperAdapter,
+  openingCredit,
   type AlpacaAsset,
   type AlpacaCalendarDay,
   type AlpacaOrder,
@@ -494,11 +495,20 @@ class CoordinatorEngine {
     const safe = {
       ready: (enrolled ? accountIdentityMatches : result.cleanOpeningAccount) && result.restrictionsEffective,
       cleanOpeningAccount: result.cleanOpeningAccount,
+      openingChecks: {
+        blocked: result.account.trading_blocked || result.account.account_blocked,
+        activity: result.recentActivities.slice(0, 3).map(a => ({
+          type: /^[A-Z_]{1,16}$/.test(a.activity_type) ? a.activity_type : "OTHER",
+          amount: a.net_amount ?? null,
+          executed: a.status === "executed",
+          matchesOpeningCredit: openingCredit(result.account, a),
+        })),
+      },
       cleanOpeningAccountRequired: !enrolled,
       enrolled,
       accountIdentityMatches,
       restrictionsEffective: result.restrictionsEffective,
-      proposedConfigurationPatch: result.proposedConfigurationPatch,
+      proposedConfigurationPatch: !enrolled && result.cleanOpeningAccount ? result.proposedConfigurationPatch : null,
       account: {
         idSuffix: result.account.id.slice(-6), status: result.account.status,
         cash: result.account.cash, equity: result.account.equity,
@@ -529,6 +539,8 @@ class CoordinatorEngine {
     try { [readiness, startClock] = await Promise.all([this.alpaca().readiness(), this.alpaca().clock()]); }
     catch (error) { return this.finishIdempotent(key, { error: "BROKER_READINESS_FAILED", detail: error instanceof Error ? error.message : "UNKNOWN", retryAutomatically: false }, 502); }
     if (!readiness.cleanOpeningAccount) return this.finishIdempotent(key, { error: "CLEAN_100000_BASELINE_REQUIRED", ready: false }, 409);
+    const openingAccount = readiness.account.id;
+    const credit = readiness.recentActivities[0];
     if (!readiness.restrictionsEffective) {
       if (body.applyRestrictions !== true) {
         return this.finishIdempotent(key, { error: "RESTRICTION_CONFIRMATION_REQUIRED", proposedConfigurationPatch: readiness.proposedConfigurationPatch, ready: false }, 409);
@@ -540,7 +552,13 @@ class CoordinatorEngine {
         return this.finishIdempotent(key, { error: "BROKER_RESTRICTION_OUTCOME_UNCERTAIN", detail: error instanceof Error ? error.message : "UNKNOWN", retryAutomatically: false }, 502);
       }
       if (!readiness.restrictionsEffective) return this.finishIdempotent(key, { error: "BROKER_RESTRICTIONS_NOT_EFFECTIVE" }, 409);
+      if (!readiness.cleanOpeningAccount || readiness.account.id !== openingAccount ||
+          readiness.recentActivities[0]?.id !== credit?.id || readiness.recentActivities[0]?.transaction_time !== credit?.transaction_time) {
+        return this.finishIdempotent(key, { error: "OPENING_ACCOUNT_CHANGED" }, 409);
+      }
     }
+    const latest = this.projection();
+    if (latest.status !== "NOT_STARTED" || latest.generation !== projection.generation) return this.finishIdempotent(key, { error: "START_NOT_ALLOWED" }, 409);
     if (!this.env.OPENAI_API_KEY) return this.finishIdempotent(key, { error: "OPENAI_API_KEY_MISSING" }, 409);
     const configuredPaidCeiling = [...this.sql.exec<{ ceiling: number }>("SELECT ceiling FROM owner_limits WHERE meter='paid_model_nanodollars'")][0]?.ceiling ?? 1_000_000_000;
     const founderReservation = 800_000_000;
@@ -548,7 +566,10 @@ class CoordinatorEngine {
     const runId = crypto.randomUUID();
     const starting = this.updateProjection({ status: "STARTING", generation: projection.generation + 1, runId, accountId: readiness.account.id, startedAt: isoNow() });
     this.sql.exec("INSERT OR IGNORE INTO accounting_state(singleton,settled_microusd,unsettled_microusd,reserved_microusd,broker_buying_power_microusd,updated_at) VALUES(1,100000000000,0,0,?,?)", decimalUsdToMicros(readiness.account.buying_power), isoNow());
-    this.recordEvent(`start:${key}`, "owner_start_confirmed", "operator", starting.generation, { restrictionsApplied: body.applyRestrictions === true, startingCashUsd: "100000.00" });
+    this.recordEvent(`start:${key}`, "owner_start_confirmed", "operator", starting.generation, {
+      restrictionsApplied: body.applyRestrictions === true, startingCashUsd: "100000.00",
+      openingCreditId: credit?.id ?? null, openingCreditDate: credit?.transaction_time ?? null,
+    });
     const period = isoNow().slice(0, 7);
     this.sql.exec("INSERT OR IGNORE INTO resource_ledger(meter,period,actual,reserved,unknown_exposure,ceiling,updated_at) VALUES('paid_model_nanodollars',?,0,?,0,?,?)", period, founderReservation, configuredPaidCeiling, isoNow());
     this.sql.exec("INSERT OR IGNORE INTO provider_effects(effect_id,kind,dispatch_state,request_digest,provider_id,created_at,updated_at) VALUES(?,?,?,?,NULL,?,?)", `founder:${runId}`, "openai_founder", "prepared", CONTRACT_DIGESTS.alignment, isoNow(), isoNow());
@@ -1071,7 +1092,11 @@ class CoordinatorEngine {
     let activityAssessment = { overlap: false, interventions: [] as readonly { readonly type: string; readonly reason: string }[], safe: false };
     let activityAssessmentError: string | null = null;
     try {
-      activityAssessment = assessBrokerActivityWindow(result.recentActivities, ownedProviderIds, watermark);
+      const baseline = [...this.sql.exec<{ payload_json: string }>("SELECT payload_json FROM events WHERE kind='owner_start_confirmed' ORDER BY seq LIMIT 1")][0];
+      const pinned = baseline ? JSON.parse(baseline.payload_json) : null;
+      const verifiedCredit = result.recentActivities.find(a => a.id === pinned?.openingCreditId &&
+        a.transaction_time === pinned?.openingCreditDate && openingCredit(result.account, a));
+      activityAssessment = assessBrokerActivityWindow(result.recentActivities, ownedProviderIds, watermark, 100, verifiedCredit?.id);
     } catch (error) {
       activityAssessmentError = error instanceof Error ? error.message : "ACTIVITY_WINDOW_INVALID";
     }

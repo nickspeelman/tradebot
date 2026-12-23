@@ -11,6 +11,7 @@ export interface AlpacaCredentials {
 }
 
 export interface AlpacaAccount {
+  readonly created_at?: string;
   readonly id: string;
   readonly status: string;
   readonly cash: string;
@@ -52,6 +53,8 @@ export interface AlpacaOrder {
 }
 
 export interface AlpacaActivity {
+  readonly net_amount?: string;
+  readonly status?: string;
   readonly id: string;
   readonly activity_type: string;
   readonly order_id: string | null;
@@ -118,6 +121,18 @@ export interface AlpacaBarsResponse {
   readonly nextPageToken: string | null;
 }
 
+// A completed opening credit explains the starting cash. It never adds cash.
+export function openingCredit(account: AlpacaAccount, activity: AlpacaActivity): boolean {
+  if (activity.activity_type !== "CSD" || activity.status !== "executed"
+    || !/^100000(?:\.0+)?$/.test(activity.net_amount ?? "")
+    || activity.order_id || activity.symbol || activity.qty !== null || activity.price !== null
+    || !account.created_at || !activity.transaction_time) return false;
+  const created = new Date(account.created_at);
+  if (!Number.isFinite(created.valueOf()) || !/^\d{4}-\d{2}-\d{2}T/.test(account.created_at)) return false;
+  const nyDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" }).format(created);
+  return activity.transaction_time === nyDate || activity.transaction_time === created.toISOString().slice(0, 10);
+}
+
 export interface ReadinessResult {
   readonly account: AlpacaAccount;
   readonly configuration: AlpacaConfiguration;
@@ -167,7 +182,8 @@ export class AlpacaPaperAdapter {
     const cleanOpeningAccount = account.cash === "100000" || account.cash === "100000.00";
     const equityClean = account.equity === "100000" || account.equity === "100000.00";
     const clean = cleanOpeningAccount && equityClean && positions.length === 0 && openOrders.length === 0
-      && recentActivities.length === 0 && account.status === "ACTIVE" && !account.trading_blocked && !account.account_blocked;
+      && (recentActivities.length === 0 || (recentActivities.length === 1 && openingCredit(account, recentActivities[0]!)))
+      && account.status === "ACTIVE" && !account.trading_blocked && !account.account_blocked;
     return {
       account,
       configuration,
@@ -346,6 +362,7 @@ function parseAccount(value: unknown): AlpacaAccount {
   const item = record(value, "account");
   return {
     id: identifierField(item.id, "account_id"),
+    ...(item.created_at ? { created_at: textField(item.created_at, "account_created", 48) } : {}),
     status: textField(item.status, "account_status", 32),
     cash: decimalField(item.cash, "account_cash"),
     equity: decimalField(item.equity, "account_equity"),
@@ -412,6 +429,8 @@ function parseActivity(value: unknown): AlpacaActivity {
   if (transactionTime !== null && !Number.isFinite(Date.parse(transactionTime))) throw new Error("ALPACA_ACTIVITY_TIME_INVALID");
   return {
     id: identifierField(item.id, "activity_id"),
+    ...(item.net_amount != null ? { net_amount: decimalField(item.net_amount, "activity_net_amount") } : {}),
+    ...(item.status ? { status: textField(item.status, "activity_status", 32).toLowerCase() } : {}),
     activity_type: type,
     order_id: orderId,
     symbol,

@@ -24,6 +24,23 @@ const orderResponse = {
 };
 
 describe("paper-only provider boundary", () => {
+  it("recognizes only a single executed opening credit on the creation date", async () => {
+    const credit = { id: "opening", activity_type: "CSD", net_amount: "100000.00", date: "2026-12-18", status: "executed" };
+    let activities = [credit];
+    const broker = new AlpacaPaperAdapter({ keyId: "k", secretKey: "s" }, async input => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/v2/account") return json({ id: "paper-id", created_at: "2026-12-18T14:00:00Z", status: "ACTIVE", cash: "100000", equity: "100000", buying_power: "200000", trading_blocked: false, account_blocked: false });
+      if (path.endsWith("/configurations")) return json({ max_margin_multiplier: "2", no_shorting: false });
+      return json(path.endsWith("/activities") ? activities : []);
+    });
+    expect(await broker.readiness()).toMatchObject({ cleanOpeningAccount: true, restrictionsEffective: false });
+    for (const patch of [{ status: "pending" }, { status: "" }, { net_amount: "100000.01" }, { activity_type: "JNLC" }, { date: "2026-12-19" }]) {
+      activities = [{ ...credit, ...patch }];
+      expect((await broker.readiness()).cleanOpeningAccount).toBe(false);
+    }
+    activities = [credit, { ...credit, id: "second" }];
+    expect((await broker.readiness()).cleanOpeningAccount).toBe(false);
+  });
   it("performs bounded readiness reads only on the pinned paper host and checks recent activity", async () => {
     const seen: { url: URL; method: string; secret: string | null }[] = [];
     const fakeFetch: typeof fetch = async (input, init) => {

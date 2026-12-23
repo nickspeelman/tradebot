@@ -64,3 +64,10 @@ describe("broker reconciliation policy", () => {
     ], new Set(["provider-order-1"]), null)).toThrow("DUPLICATE_ACTIVITY_ID");
   });
 });
+it("keeps the enrolled opening credit in overlap and rejects other credits", () => {
+  const credit = { id: "opening", activity_type: "CSD", order_id: null };
+  expect(assessBrokerActivityWindow([credit], new Set(), "opening", 1, "opening").safe).toBe(true);
+  expect(assessBrokerActivityWindow([credit], new Set(), null).safe).toBe(false);
+  expect(assessBrokerActivityWindow([credit, { ...credit, id: "new" }], new Set(), null, 100, "opening").safe).toBe(false);
+  expect(() => assessBrokerActivityWindow([credit, credit], new Set(), null, 100, "opening")).toThrow();
+});

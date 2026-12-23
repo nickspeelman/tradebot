@@ -106,7 +106,14 @@ function createSafetyPanel() {
   const panel = element("section", { className: "safety-panel", attrs: { "aria-label": "Current safety controls" } });
   const statusBox = element("div", { className: "status-line" });
   const pill = element("span", { className: `status-pill ${state.lifecycle.toLowerCase()}`, text: state.lifecycle.replaceAll("_", " "), attrs: { id: "lifecycle-status" } });
-  const readinessNote = state.readiness
+  const check = state.readiness;
+  const blocked = check?.cleanOpeningAccount === false && state.lifecycle === "NOT_STARTED";
+  const activity = check?.openingChecks?.activity?.map(a =>
+    `${a.type} ${a.amount == null ? "" : money(a.amount)} (${a.executed ? "executed" : "execution unverified"}, ${a.matchesOpeningCredit ? "opening credit" : "unverified origin"})`
+  ).join(", ");
+  const readinessNote = blocked
+    ? ` Start blocked. Check the $100,000 cash and equity, account restrictions, positions (${check.positions}), open orders (${check.openOrders}) and recent activities (${check.recentActivities}). ${activity ?? ""}`
+    : state.readiness
     ? state.readiness.ready
       ? " Readiness confirmed; Start remains an explicit separate action."
       : state.readiness.proposedConfigurationPatch
@@ -123,10 +130,11 @@ function createSafetyPanel() {
   statusBox.append(pill, element("p", { className: "status-copy", text, attrs: { id: "control-status", role: "status", "aria-live": "polite" } }));
 
   const controls = element("div", { className: "control-row" });
-  const restrictionsProposed = Boolean(state.readiness?.proposedConfigurationPatch);
-  const readinessAllowsStart = Boolean(state.readiness?.ready || restrictionsProposed);
+  const eligible = state.lifecycle === "NOT_STARTED" && check?.cleanOpeningAccount === true && state.productionStatus?.providerReadiness?.openai === true;
+  const restrictionsProposed = eligible && Boolean(check?.proposedConfigurationPatch);
+  const readinessAllowsStart = eligible && (check.ready === true || restrictionsProposed);
   const startAction = readinessAllowsStart ? "start" : "readiness";
-  const startLabel = restrictionsProposed ? "Apply restrictions and Start" : state.readiness?.ready ? "Start confirmed setup" : state.readiness ? "Recheck readiness" : "Check readiness";
+  const startLabel = restrictionsProposed ? "Apply restrictions and Start" : readinessAllowsStart ? "Start confirmed setup" : state.readiness ? "Recheck readiness" : "Check readiness";
   const start = element("button", { text: mode === "offline-demo" ? "Start" : startLabel, attrs: { type: "button", "data-action": mode === "offline-demo" ? undefined : startAction, disabled: mode === "offline-demo" || (state.lifecycle !== "NOT_STARTED" && state.lifecycle !== "SETUP_HOLD") ? "" : undefined, title: mode === "offline-demo" ? "Offline fixtures cannot activate production" : "Read and confirm paper-account restrictions before activation" } });
   const pause = element("button", { className: "pause", text: "Pause 48 hours", attrs: { type: "button", "data-action": "pause", disabled: mode === "production" && state.lifecycle !== "RUNNING" ? "" : undefined } });
   const resume = element("button", { text: "Resume early", attrs: { type: "button", "data-action": "resume", disabled: state.lifecycle === "PAUSED" ? undefined : "" } });
@@ -166,7 +174,11 @@ async function postControl(action, body = {}) {
     },
     body: JSON.stringify(body)
   });
-  if (!response.ok) throw new Error(`Control failed with HTTP ${response.status}`);
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    const code = typeof result?.error === "string" && /^[A-Z_0-9]{1,64}$/.test(result.error) ? result.error : "CONTROL_FAILED";
+    throw new Error(`${code} (HTTP ${response.status})`);
+  }
   return response.json();
 }
 
@@ -210,10 +222,12 @@ async function handleControl(event) {
     if (action === "publication" && state.productionStatus) state.productionStatus.publication = result.enabled ? "enabled" : "disabled";
     if (action === "start" && result.ok) state.readiness = null;
     render();
-  } catch {
+  } catch (error) {
     const status = document.querySelector("#control-status");
-    if (status) status.textContent = "The control request was not confirmed. Current state is unchanged.";
-    button.disabled = false;
+    const reason = /^[A-Z_0-9]+ \(HTTP \d{3}\)$/.test(error?.message) ? error.message : "Response unavailable";
+    if (status) status.textContent = `${reason}. Request unconfirmed. Refresh and verify status before retrying.`;
+    if (action === "start") state.readiness = null;
+    button.disabled = action === "start";
   }
 }
 

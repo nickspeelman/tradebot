@@ -25,6 +25,7 @@ export function assessBrokerActivityWindow(
   ownedProviderIds: ReadonlySet<string>,
   previousWatermark: string | null,
   pageLimit = 100,
+  verifiedOpeningCreditId?: string,
 ): ActivityWindowAssessment {
   if (!Number.isSafeInteger(pageLimit) || pageLimit < 1 || pageLimit > 1_000) throw new Error("ACTIVITY_PAGE_LIMIT_INVALID");
   if (activities.length > pageLimit) throw new Error("ACTIVITY_PAGE_LIMIT_EXCEEDED");
@@ -35,6 +36,7 @@ export function assessBrokerActivityWindow(
       throw new Error(seen.has(activity.id) ? "DUPLICATE_ACTIVITY_ID" : "ACTIVITY_ID_INVALID");
     }
     seen.add(activity.id);
+    if (activity.activity_type === "CSD" && activity.id === verifiedOpeningCreditId) continue;
     if (activity.activity_type === "FILL") {
       if (activity.order_id === null || !ownedProviderIds.has(activity.order_id)) {
         interventions.push({ type: activity.activity_type, reason: "UNOWNED_ORDER_ACTIVITY" });

@@ -72,6 +72,37 @@ test("fresh installation shows setup even when all report endpoints are unavaila
   expect(reads).toEqual(["GET /admin/api/status"]);
 });
 
+test("an unverified activity blocks Start even with proposed restrictions", async ({ page }) => {
+  let clean = false;
+  await page.route("**/admin/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/admin/") {
+      const response = await route.fetch();
+      return route.fulfill({ response, body: (await response.text()).replace('data-mode="offline-demo"', 'data-mode="production"') });
+    }
+    if (path === "/admin/api/status") return route.fulfill({ json: {
+      schemaVersion: 1, status: "NOT_STARTED", runId: null, providerReadiness: { openai: true, access: true, alpacaPaper: true }
+    } });
+    if (path === "/admin/api/readiness") return route.fulfill({ json: {
+      ready: false, cleanOpeningAccount: clean, positions: 0, openOrders: 0, recentActivities: 1,
+      openingChecks: { activity: [{ type: "CSD", amount: "100000", executed: false }] },
+      proposedConfigurationPatch: { max_margin_multiplier: "1", no_shorting: true }
+    } });
+    if (path === "/admin/api/start") return route.fulfill({ status: 409, json: { error: "OPENING_ACCOUNT_CHANGED" } });
+    return route.continue();
+  });
+  await page.goto("/admin/");
+  await page.getByRole("button", { name: "Check readiness", exact: true }).click();
+  await expect(page.locator("#control-status")).toContainText("Start blocked");
+  await expect(page.locator("#control-status")).toContainText("CSD");
+  await expect(page.locator('[data-action="start"]')).toHaveCount(0);
+  clean = true;
+  await page.getByRole("button", { name: "Recheck readiness" }).click();
+  await page.getByRole("button", { name: "Apply restrictions and Start" }).click();
+  await expect(page.locator("#control-status")).toContainText("OPENING_ACCOUNT_CHANGED");
+  await expect(page.locator('[data-action="start"]')).toBeDisabled();
+});
+
 test("production reads render chart, report history, participant costs and weekly identity coverage", async ({ page }) => {
   const mutationRequests: string[] = [];
   page.on("request", (request) => {
