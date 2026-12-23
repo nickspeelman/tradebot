@@ -139,6 +139,50 @@ export function parseOpsChatBody(value: unknown): { readonly question: string; r
   return { question, history };
 }
 
+export function opsChatSchema(ids: readonly string[]) {
+  return {
+    type: "object", additionalProperties: false, required: ["answer", "citations", "limitations", "confidence"],
+    properties: {
+      answer: { type: "string", minLength: 1, maxLength: 6000 },
+      citations: { type: "array", minItems: 1, maxItems: 16, items: {
+        type: "object", additionalProperties: false, required: ["sourceId", "claim"],
+        properties: { sourceId: { type: "string", enum: ids }, claim: { type: "string", minLength: 1, maxLength: 500 } },
+      } },
+      limitations: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 600 } },
+      confidence: { type: "string", enum: ["low", "medium", "high"] },
+    },
+  };
+}
+
+export function decodeOpsAnswer(raw: unknown, sources: ReadonlyMap<string, string>): OpsChatAnswer {
+  if ((JSON.stringify(raw)?.length ?? Infinity) > 64000) throw new Error("OPS_CHAT_SIZE_INVALID");
+  function record(input: unknown): Record<string, unknown> {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("OPS_CHAT_FORMAT_INVALID");
+    const row = input as Record<string, unknown>;
+    if (row.error || row.success === false || row.refusal || row.incomplete_details ||
+        (row.finish_reason != null && row.finish_reason !== "stop") ||
+        (row.tool_calls != null && (!Array.isArray(row.tool_calls) || row.tool_calls.length))) {
+      throw new Error("OPS_CHAT_INCOMPLETE");
+    }
+    return row;
+  }
+  const parse = (input: unknown) => typeof input === "string" ? JSON.parse(input) as unknown : input;
+  let data = record(parse(raw));
+  if ("result" in data) data = record(data.result);
+  let content: unknown = data;
+  if ("response" in data) content = data.response;
+  else if (Array.isArray(data.choices) && data.choices.length === 1) {
+    content = record(record(data.choices[0]).message).content;
+  } else if (Array.isArray(data.output) && data.status === "completed") {
+    const messages = data.output.map(record).filter(row => row.type !== "reasoning");
+    const parts = messages[0]?.content;
+    if (messages.length === 1 && messages[0]?.type === "message" && Array.isArray(parts) &&
+        parts.length === 1 && record(parts[0]).type === "output_text") content = record(parts[0]).text;
+  }
+  const answer = parseOpsChatAnswer(parse(content), new Set(sources.keys()));
+  return { ...answer, citations: answer.citations.map(c => ({ ...c, sourceId: sources.get(c.sourceId)! })) };
+}
+
 export function parseOpsChatAnswer(value: unknown, allowedSourceIds: ReadonlySet<string>): OpsChatAnswer {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("OPS_CHAT_ANSWER_INVALID");
   const item = value as Record<string, unknown>;

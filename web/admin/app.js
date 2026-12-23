@@ -258,7 +258,7 @@ function createOpsChat() {
   const area = section("ops-chat", "Ask operations", "Owner-requested, read-only analysis with record citations");
   area.append(element("p", { className: "chat-notice", text: "This helper can search the private operational record but cannot trade, vote, schedule work, change mandates, publish results or alter official reports. It will not infer unrecorded motives." }));
   const transcript = element("div", { className: "chat-transcript", attrs: { role: "log", "aria-live": "polite", "aria-label": "Operations chat transcript" } });
-  if (state.opsChat.length === 0) transcript.append(element("p", { className: "empty-chat", text: "No question has been sent. Asking a question is the only action that invokes the analyst." }));
+  if (!state.opsChat.length && !state.opsChatError && !state.opsChatBusy) transcript.append(element("p", { className: "empty-chat", text: "No question has been sent. Asking a question is the only action that invokes the analyst." }));
   for (const exchange of state.opsChat) {
     const owner = element("article", { className: "chat-message owner-message" });
     owner.append(element("p", { className: "chat-speaker", text: "You" }), element("p", { text: exchange.question }));
@@ -288,11 +288,18 @@ function createOpsChat() {
   }
   area.append(transcript);
   if (state.opsChatError) area.append(element("p", { className: "chat-error", text: state.opsChatError, attrs: { role: "alert" } }));
+  if (state.opsChatRecords?.length) {
+    const records = element("details");
+    records.append(element("summary", { text: "View related records without analyst interpretation" }));
+    for (const row of state.opsChatRecords) records.append(element("p", { text: `${row.id} — ${row.summary}` }));
+    area.append(records);
+  }
   const allowed = state.lifecycle === "RUNNING" || state.lifecycle === "SETUP_HOLD";
   const form = element("form", { className: "chat-form" });
   const label = element("label", { text: "Question about recorded operations", attrs: { for: "ops-chat-question" } });
   const input = element("textarea", { id: "ops-chat-question", attrs: { name: "question", rows: "4", maxlength: "2000", required: "", disabled: allowed && !state.opsChatBusy ? undefined : "", placeholder: allowed ? "What evidence explains the latest decision?" : "Chat inference is unavailable until the experiment is running and is disabled during pauses or terminal states." } });
   const submit = element("button", { text: state.opsChatBusy ? "Reviewing records…" : "Ask read-only analyst", attrs: { type: "submit", disabled: allowed && !state.opsChatBusy ? undefined : "" } });
+  input.value = state.opsChatDraft ?? "";
   form.append(label, input, submit);
   form.addEventListener("submit", submitOpsChat);
   area.append(form);
@@ -306,11 +313,13 @@ async function submitOpsChat(event) {
   const question = String(new FormData(form).get("question") ?? "").trim();
   if (!question) return;
   state.opsChatBusy = true;
+  state.opsChatDraft = question;
+  state.opsChatRecords = [];
   state.opsChatError = null;
   renderProduction();
   const history = state.opsChat.flatMap((exchange) => [
     { role: "owner", text: exchange.question },
-    { role: "assistant", text: exchange.response.answer }
+    { role: "assistant", text: exchange.response.answer.slice(0, 2000) }
   ]).slice(-6);
   try {
     const response = await fetch("/admin/api/ops-chat", {
@@ -319,7 +328,12 @@ async function submitOpsChat(event) {
       body: JSON.stringify({ question, history })
     });
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error ?? `HTTP ${response.status}`);
+    if (!response.ok) {
+      if (payload.error === "OPS_CHAT_RESPONSE_REJECTED" && Array.isArray(payload.records)) state.opsChatRecords = payload.records;
+      const code = [payload.error, payload.reason].filter(value => /^OPS_CHAT_[A-Z_]+$/.test(value)).join(" · ");
+      throw new Error(code || `HTTP ${response.status}`);
+    }
+    state.opsChatDraft = "";
     state.opsChat.push({ question, response: payload });
     if (state.opsChat.length > 12) state.opsChat.shift();
   } catch (error) {

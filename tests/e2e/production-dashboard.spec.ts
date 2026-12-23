@@ -180,4 +180,16 @@ test("production reads render chart, report history, participant costs and weekl
   );
   expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client + 1);
   expect(mutationRequests).toEqual([]);
+  await page.route("**/admin/api/ops-chat", route => route.fulfill({ status: 422, json: {
+    error: "OPS_CHAT_RESPONSE_REJECTED", reason: "OPS_CHAT_CITATION_NOT_IN_DOSSIER",
+    records: [{ id: "event:1", summary: "Founder proposed a hold." }],
+  } }));
+  const question = page.locator("#ops-chat-question");
+  await question.fill("What did the founder propose?");
+  await page.getByRole("button", { name: "Ask read-only analyst" }).click();
+  await expect(page.getByText(/OPS_CHAT_CITATION_NOT_IN_DOSSIER/)).toBeVisible();
+  await expect(question).toHaveValue("What did the founder propose?");
+  await page.getByText("View related records without analyst interpretation").click();
+  await expect(page.getByText("event:1 — Founder proposed a hold.")).toBeVisible();
+  expect(mutationRequests).toEqual(["POST /admin/api/ops-chat"]);
 });

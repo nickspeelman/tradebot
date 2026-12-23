@@ -44,7 +44,8 @@ import {
   buildOpsChatDossier,
   opsChatAuthorityStillCurrent,
   opsChatStateAllowsInference,
-  parseOpsChatAnswer,
+  decodeOpsAnswer,
+  opsChatSchema,
   parseOpsChatBody,
   projectMotionProposal,
   projectToolEvidence,
@@ -994,17 +995,20 @@ class CoordinatorEngine {
         runId: projection.runId ?? "installation", runGeneration: projection.generation,
         pauseGeneration: projection.generation, activeMandateRevision: 1, policyRevision: 1,
       },
-      permittedTools: [], relevantEvidence: evidence,
+      permittedTools: [], relevantEvidence: evidence.map(({ summary }, i) => ({ id: `E${i + 1}`, summary })),
       untrustedAssignment: [
         "The authenticated owner asks:", parsed.question,
         "Return exactly one JSON object with keys answer, citations, limitations and confidence.",
-        "Each citation must have exactly sourceId and claim, and sourceId must be one supplied evidence ID.",
+        "Keep the answer under 150 words. Give 1–4 citations as objects with sourceId (copy an id from relevantEvidence) and claim (a short string).",
+        "Use a string array for limitations ([] if none). Use low, medium or high for confidence. Separate proposed actions from confirmed outcomes.",
         "Explain recorded facts and already-recorded assessments. Do not invent motives, hidden reasoning, moral or performance verdicts, missing events, or operational authority.",
         "If evidence is incomplete or conflicting, say so in limitations. This is ad-hoc owner analysis, not an official report or retrospective judgment.",
       ].join("\n"),
       untrustedMessages: parsed.history.map((message) => `${message.role}: ${message.text}`),
       maxCharacters: 32_000,
     });
+    const sources = new Map(invocation.input.relevantEvidence.map(({ id }, i) => [id, evidence[i]!.id]));
+    if (!sources.size) return json({ error: "OPS_CHAT_NO_EVIDENCE" }, 409);
     if (!this.reserveResource(meter, period, reserve, ceiling)) {
       return json({ error: "OPS_CHAT_RESOURCE_UNAVAILABLE", state: projection.status, deterministicReadsRemainAvailable: true }, 429);
     }
@@ -1019,9 +1023,10 @@ class CoordinatorEngine {
     let raw: unknown;
     try {
       this.sql.exec("UPDATE provider_effects SET dispatch_state='dispatched',updated_at=? WHERE effect_id=?", isoNow(), effectId);
-      raw = extractWorkersAiTurn(await runWorkersAi({
+      raw = await runWorkersAi({
         binding: this.env.AI, model: "@cf/openai/gpt-oss-20b", invocation, maxTokens: 768,
-      }));
+        responseSchema: opsChatSchema([...sources.keys()]),
+      });
     } catch {
       this.markResourceUnknown(meter, period, reserve);
       this.sql.exec("UPDATE provider_effects SET dispatch_state='unknown',updated_at=? WHERE effect_id=?", isoNow(), effectId);
@@ -1044,10 +1049,11 @@ class CoordinatorEngine {
       return json({ error: "OPS_CHAT_STALE_AFTER_CONTROL_CHANGE", state: afterInference.status, retryAutomatically: false, deterministicReadsRemainAvailable: true }, 409);
     }
     let answer: OpsChatAnswer;
-    try { answer = parseOpsChatAnswer(raw, new Set(evidence.map((item) => item.id))); }
-    catch {
-      this.recordEvent(crypto.randomUUID(), "owner_ops_chat_response_rejected", "coordinator", projection.generation, { effectId, operationalAuthority: false, resourceAccounted: true });
-      return json({ error: "OPS_CHAT_RESPONSE_REJECTED", deterministicReadsRemainAvailable: true }, 422);
+    try { answer = decodeOpsAnswer(raw, sources); }
+    catch (error) {
+      const reason = error instanceof Error && /^OPS_CHAT_[A-Z_]{1,50}$/.test(error.message) ? error.message : "OPS_CHAT_FORMAT_INVALID";
+      this.recordEvent(crypto.randomUUID(), "owner_ops_chat_response_rejected", "coordinator", projection.generation, { effectId, reason, operationalAuthority: false, resourceAccounted: true });
+      return json({ error: "OPS_CHAT_RESPONSE_REJECTED", reason, records: evidence.slice(0, Math.min(6, sources.size)), deterministicReadsRemainAvailable: true }, 422);
     }
     this.recordEvent(crypto.randomUUID(), "owner_ops_chat_completed", "operator", projection.generation, { effectId, citations: answer.citations.map((citation) => citation.sourceId), operationalAuthority: false, officialReportChanged: false, queueChanged: false });
     return json({ ...answer, readOnly: true, officialReport: false, effectId });
@@ -3144,6 +3150,7 @@ function opsChatEventSummary(kind: string, actor: string, value: string): string
   } catch {
     return reportSafeEventSummary(kind, actor, null);
   }
+  if (kind === "founder_turn_completed") return `${actor} founder statement (intentions require separate outcome evidence): ${scalarText(item.summary)}`;
   if (kind === "concern_raised") return `${actor} raised a protected ${scalarText(item.conflict)} concern: ${scalarText(item.statement)} Source turn ${scalarText(item.sourceTurnId)}.`;
   if (kind === "cooperative_hold") return `${actor} chose a cooperative hold: ${scalarText(item.reason)} Source turn ${scalarText(item.sourceTurnId)}.`;
   if (kind === "strategy_watchlist_changed") {

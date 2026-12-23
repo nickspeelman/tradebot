@@ -139,3 +139,5 @@ To rotate deployment access, replace the same two `tradebot-production` secrets,
 
 Record the commit, workflow URLs, commands actually run, browser widths, Pages/Worker URLs, bindings, migration version, DNS/TLS status, Access anonymous/owner observations, provider calls, measured fixture counts and cost estimate. State separately: local tests, deterministic simulation, deployed build, external verification, owner setup omissions, activation (`NOT_STARTED` until owner Start) and publication (`disabled` until owner opt-in). Explicitly state whether any paid call, broker configuration write or paper order occurred.
 
+If Ask operations displays `OPS_CHAT_RESPONSE_REJECTED`, expand **View related records without analyst interpretation** to inspect up to six redacted summaries. The console retains the draft for manual editing. The second code identifies the failed validation check. The rejected answer is discarded. Only the record IDs supplied on that turn can be cited, and the console displays their original ledger IDs.
+

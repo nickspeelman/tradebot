@@ -12,6 +12,7 @@ export async function runWorkersAi(options: {
   readonly model: WorkersAiModel;
   readonly invocation: TrustedModelInvocation;
   readonly maxTokens: number;
+  readonly responseSchema?: Record<string, unknown>;
 }): Promise<unknown> {
   assertProtectedPurpose(options.invocation.instructions);
   if (!Number.isInteger(options.maxTokens) || options.maxTokens < 64 || options.maxTokens > 2048) throw new Error("INVALID_WORKERS_AI_OUTPUT_BOUND");
@@ -21,6 +22,8 @@ export async function runWorkersAi(options: {
       { role: "user", content: JSON.stringify(options.invocation.input) },
     ],
     max_tokens: options.maxTokens,
-    response_format: { type: "json_object" },
+    response_format: options.responseSchema
+      ? { type: "json_schema", json_schema: options.responseSchema }
+      : { type: "json_object" },
   });
 }
