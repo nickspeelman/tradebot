@@ -5,6 +5,28 @@ import { OpenAIAdapter } from "../../src/providers/openai";
 import { FundCoordinator } from "../../src/worker/index";
 
 describe("Worker release boundary", () => {
+  it("shows membership and completed turns independently of stale jobs, accounting and candidate status", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("private-roster"));
+    await stub.fetch("https://fund.internal/internal/status");
+    await runInDurableObject(stub, async (_instance, state) => {
+      const sql = state.storage.sql;
+      const now = "2027-01-06T12:00:00Z";
+      sql.exec("UPDATE fund_state SET generation=2,status='RUNNING',run_id='roster'");
+      for (const [id, kind, active] of [["astra","member",1],["lee","candidate",1],["retired","member",0]] as const) {
+        sql.exec("INSERT INTO runtime_agents VALUES(?,?,?,'gpt-6.3-astra','active','researcher',1,?, ?,NULL,?,?)", id, kind, id, '["hold"]', active, now, now);
+      }
+      sql.exec("INSERT INTO members VALUES('astra','Astra','gpt-6.3-astra',?,NULL,1)", now);
+      sql.exec("INSERT INTO events(event_id,kind,actor,occurred_at,recorded_at,generation,payload_json) VALUES('first','founder_turn_completed','astra',?,?,1,'{}')", now, now);
+      for (const [kind, generation, due] of [["member_turn",1,1],["broker_reconcile",2,2],["ballot_turn",2,3],["member_turn",2,4]] as const) {
+        sql.exec("INSERT INTO runtime_jobs VALUES(?,?,'astra',?,?,'pending',NULL,NULL,NULL,NULL,'{}',?,?)", "job"+due, kind, generation, due, now, now);
+      }
+    });
+    const status = await stub.fetch("https://fund.internal/internal/status");
+    expect(await status.json()).toMatchObject({ roster: { truncated: false, agents: [
+      { agent_id: "astra", voting: 1, last_turn: "2027-01-06T12:00:00Z", actions: ["hold"], next_kind: "ballot_turn", next_due: 3 },
+      { agent_id: "lee", voting: 0, last_turn: null, next_kind: null },
+    ] } });
+  });
   it("isolates direct replies from the experiment, guards duplicates, pauses and owner limits", async () => {
     const stub = env.FUND.get(env.FUND.idFromName("owner-conversation"));
     await stub.fetch("https://fund.internal/internal/status");

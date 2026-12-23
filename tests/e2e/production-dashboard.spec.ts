@@ -148,6 +148,10 @@ test("production reads render chart, report history, participant costs and weekl
     }
     if (url.pathname === "/admin/api/status") return route.fulfill({ json: {
       schemaVersion: 1, status: "RUNNING", revision: 3, generation: 1, runId: "run-dashboard-test",
+      roster: { asOf: "2027-01-06T21:02:00Z", agents: [
+        { agent_id: "astra-founder", display_name: "Astra", model: "gpt-6.3-astra", role: "Founder", kind: "member", voting: 1, admitted_at: "2027-01-01T13:00:00Z", last_turn: "2027-01-06T16:00:00Z", next_kind: "member_turn", next_due: Date.parse("2027-01-07T16:00:00Z"), mandate_revision: 2, actions: ["hold", "schedule_next_turn"] },
+        { agent_id: "lee", display_name: "Lee", model: "@cf/openai/gpt-oss-20b", role: "Researcher", kind: "candidate", voting: 0, created_at: "2027-01-06T13:00:00Z", mandate_revision: 1, actions: [] },
+      ] },
       messaging: { month: "2027-01", remaining: 1000000000, agents: [
         { agent_id: "astra-founder", display_name: "Astra", model: "gpt-6.3-astra", role: "Founder" },
         { agent_id: "lee", display_name: "Lee", model: "@cf/openai/gpt-oss-20b", role: "Researcher" },
@@ -208,5 +212,16 @@ test("production reads render chart, report history, participant costs and weekl
   await page.getByLabel("Recipient", { exact: true }).selectOption("lee");
   await expect(page.getByText("A synthetic reply")).toHaveCount(0);
   await expect(page.getByLabel("Message to Lee")).toHaveValue("");
+  const roster = page.locator("#roster");
+  await expect(roster).toContainText("2 active · 1 voting member");
+  await expect(roster).toContainText("No turn scheduled");
+  await expect(roster).toContainText("No vote");
+  await roster.getByText("Mandate · revision 2").click();
+  await expect(roster.getByText("schedule next turn")).toBeVisible();
+  await roster.screenshot({ path: test.info().outputPath("roster.png") });
+  await roster.getByRole("button", { name: "Refresh roster" }).click();
+  await roster.getByRole("button", { name: "Message Astra" }).click();
+  await expect(page.getByLabel("Message to Astra")).toBeFocused();
+  await expect(page.getByText("A synthetic reply")).toBeVisible();
   expect(mutationRequests.slice(1)).toEqual(["POST /admin/api/records-search", "POST /admin/api/agent-message"]);
 });

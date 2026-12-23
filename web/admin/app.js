@@ -245,6 +245,7 @@ function createSideNav() {
   const nav = element("nav");
   const links = [
     ["briefing", "Briefing"], ...(mode === "production" ? [["report-history", "Report history"]] : []), ["performance", "Performance"], ["market", "Market comparison"],
+    ...(mode === "production" ? [["roster", "Employee roster"]] : []),
     ["governance", "Governance"], ["ethics", "Ethical decisions"], ["reflections", "Agent reflections"],
     ...(mode === "production" ? [["ops-chat", "Ask operations"], ["agent-message", "Message an agent"]] : []),
     ["organization", "Organization"], ["tools", "Tool registry"], ["evidence", "Evidence"]
@@ -252,6 +253,86 @@ function createSideNav() {
   for (const [id, label] of links) nav.append(element("a", { text: label, attrs: { href: `#${id}` } }));
   aside.append(nav);
   return aside;
+}
+
+function createRoster() {
+  const info = state.productionStatus?.roster;
+  const area = section("roster", "Employee roster", "Current team · independent of the selected report period");
+  const localTime = value => new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const people = info?.agents ?? [];
+  const header = element("div", { className: "roster-header" });
+  const votes = people.filter(person => person.voting === 1).length;
+  const summary = element("p", { attrs: { role: "status" }, text: info
+    ? `${info.truncated ? "First " : ""}${people.length} active · ${votes} voting ${votes === 1 ? "member" : "members"} · Updated ${localTime(info.asOf)} local time`
+    : "Roster unavailable." });
+  const refresh = element("button", { text: "Refresh roster", attrs: { type: "button" } });
+  refresh.addEventListener("click", async () => {
+    refresh.disabled = true;
+    try {
+      const response = await fetch("/admin/api/status", { credentials: "same-origin", redirect: "error", cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const status = await response.json();
+      if (!status.roster || status.schemaVersion !== 1 || status.revision < state.productionStatus.revision) throw new Error();
+      state.productionStatus = status;
+      state.lifecycle = status.status;
+      state.pauseUntil = status.pauseUntil ?? null;
+      renderProduction();
+      document.querySelector("#roster button")?.focus({ preventScroll: true });
+    } catch {
+      summary.textContent = "Refresh failed. The roster below may be out of date.";
+      refresh.disabled = false;
+    }
+  });
+  header.append(summary, refresh);
+  area.append(header);
+  if (!people.length) {
+    if (info) area.append(element("p", { text: "No active agents are recorded." }));
+    return area;
+  }
+  const grid = element("div", { className: "roster-grid" });
+  const labels = { member_turn: "Member", candidate_turn: "Candidate", ballot_turn: "Ballot", helper_turn: "Helper" };
+  for (const person of people) {
+    const card = element("article", { className: "person-card" });
+    const heading = element("header");
+    const title = element("div");
+    title.append(element("p", { className: "section-label", text: person.admitted_at ? "Worker-owner" : person.kind }),
+      element("h3", { text: person.display_name }), element("p", { text: person.role }));
+    heading.append(title, element("span", { className: "status-pill", text: person.voting === 1 ? "1 vote" : "No vote" }));
+    card.append(heading);
+    const facts = element("dl");
+    const fact = (name, value) => facts.append(element("dt", { text: name }), element("dd", { text: value }));
+    fact("Model", person.model);
+    fact(person.admitted_at ? "Member since" : "Created", localTime(person.admitted_at ?? person.created_at));
+    fact("Last completed turn", person.last_turn ? localTime(person.last_turn) : "None recorded");
+    const next = state.lifecycle !== "RUNNING" ? "Suspended · " + state.lifecycle.replaceAll("_", " ").toLowerCase()
+      : person.next_due == null ? "No turn scheduled"
+      : `${labels[person.next_kind] ?? "Agent"} · ${person.next_status === "leased" ? "Claimed" : localTime(person.next_due)}`;
+    fact("Next turn", next);
+    const mandate = element("details");
+    mandate.append(element("summary", { text: `Mandate · revision ${person.mandate_revision}` }),
+      element("p", { text: `Agent ID · ${person.agent_id}` }),
+      element("p", { text: "Permitted actions remain subject to coordinator checks." }));
+    const actions = element("ul");
+    for (const action of person.actions) actions.append(element("li", { text: action.replaceAll("_", " ") }));
+    mandate.append(actions);
+    const message = element("button", { text: `Message ${person.display_name}`, attrs: { type: "button" } });
+    message.disabled = state.lifecycle !== "RUNNING" || state.sendingMessage || !state.productionStatus.messaging?.agents.some(a => a.agent_id === person.agent_id);
+    message.addEventListener("click", () => {
+      state.recipient = person.agent_id;
+      renderProduction();
+      document.querySelector("#agent-message")?.scrollIntoView({ block: "start" });
+      document.querySelector("#direct-message")?.focus();
+    });
+    card.append(facts, mandate, message);
+    grid.append(card);
+  }
+  const help = element("details", { className: "turn-guide" });
+  help.append(element("summary", { text: "What triggers a turn?" }),
+    element("p", { text: "Start gives Astra the founding turn. An authorized agent can request its next turn between one minute and seven days ahead. It can also leave the next turn unscheduled." }),
+    element("p", { text: "A nomination invites a candidate to respond. Admission schedules a first member turn. A motion invites eligible voters. After a successful resume check, the earliest-created active member gets one fresh turn." }),
+    element("p", { text: "Queued times are targets. Budgets, mandates, pauses and stops still apply. Market open, account reconciliation, weekly reflection, dashboard visits and private messages do not automatically schedule ordinary turns." }));
+  area.append(grid, help);
+  return area;
 }
 
 const threads = new Map();
@@ -1040,6 +1121,7 @@ function createProductionContent() {
   market.append(scroll);
   content.append(market);
 
+  content.append(createRoster());
   const governance = section("governance", "Governance", "No human ballot controls");
   const governanceStories = stories.filter((item) => /motion|member|admission|mandate|vote/.test(item.kind));
   governance.append(element("p", { text: state.lifecycle === "NOT_STARTED" ? "No runtime member, vote, mandate or motion exists. Exactly one Astra founder seat is created only after the verified Start transaction." : governanceStories.length === 0 ? "No completed governance record is available in this report interval." : `${governanceStories.length} source-linked governance development${governanceStories.length === 1 ? "" : "s"} occurred.` }));

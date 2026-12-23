@@ -141,6 +141,10 @@ Record the commit, workflow URLs, commands actually run, browser widths, Pages/W
 
 ## Private conversations and record searches
 
+Open **Employee roster** to see the current team, including nonvoting candidates. **Refresh roster** reads the latest status without scheduling work. Times are local to your browser. Selecting an older report leaves this roster current. Expand a mandate to see the agent ID and permitted actions. **Message** selects the recipient and focuses the draft. Sending requires a separate click.
+
+Start supplies the founder's initial turn. A member can schedule a follow-up one minute to seven days ahead or leave it unscheduled. Nomination, admission and motions create candidate, new member and ballot jobs respectively. A successful resume check schedules one fresh turn for the earliest-created active member. No missed-work burst occurs. The next time shown is a target subject to authority, resource limits and owner controls. No turn scheduled means no current queued agent job was found. A running experiment can be idle. Bookkeeping alarms, private conversations and weekly reflection prompts do not start ordinary turns.
+
 **Message an agent** lets you select Astra or another active agent and press **Send message**. The coordinator supplies the agent's identity, role, mandate description, shared purpose and bounded records. Each reply is a separate conversation turn using that agent's assigned model. It carries no operational powers, creates no work and never counts as a reflection. Agents can decline. Pause and stop block dispatch and invalidate late replies.
 
 Each tab keeps separate threads for each recipient. Refresh clears the visible threads. Up to three prior exchanges accompany a message, truncated to 480 characters per entry. Requests go to the assigned provider. The coordinator retains a private response for duplicate protection and records dispatch metadata. Keep credentials out of messages.

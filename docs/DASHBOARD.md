@@ -45,6 +45,7 @@ All API paths in this table are on the Worker. Implement typed request and respo
 | `GET /admin/api/status` | Readiness, holds, effective pause, resource summaries and next action. |
 | `GET /admin/api/briefings`, `/admin/api/briefings/history` | Historical editions by date, run, period, revision and cursor. Serve the private charts and source-linked case studies under `BRIEFING.md`. |
 | `GET /admin/api/org?seq=…` | Reconstruct graph at a sequence number. |
+| `GET /admin/api/status` → `roster` | Current active agents, joined voting rights, mandate revision and actions, last completed turn and earliest pending or claimed agent job in this generation. Up to 128 agents with a truncation flag. No model call. |
 | `GET /admin/api/constitution`, `/admin/api/motions`, `/admin/api/members` | Versioned text, before-and-after changes, membership and closed tallies. Preserve historical rules. |
 | `GET /admin/api/ethics` | Private, scoped decision history with review evidence, challenges and remedies. No public allegations or disclosure of protected information. |
 | `GET /admin/api/reflections` | Paginated, operator-only worker assessments and linked follow-through. Redact private third-party material and protected ballots. No live generation. |

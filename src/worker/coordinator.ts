@@ -504,6 +504,7 @@ class CoordinatorEngine {
       founderSchemaRetryAvailable: this.rejectedFounder(projection) !== null,
       mode: "production-paper-only", providerReadiness,
       analystQuota: this.analystQuota(), messaging: this.messagingStatus(),
+      roster: this.roster(projection),
       startingBalanceUsd: "100000.00", publication: projection.publicEnabled ? "enabled" : "disabled",
       publicationEligibility: {
         eligible: publicationEligible,
@@ -970,6 +971,33 @@ class CoordinatorEngine {
   private recordMatches(question: string) {
     const buys = [...this.sql.exec("SELECT symbol,quantity,price,occurred_at FROM fills WHERE side='buy' ORDER BY occurred_at DESC LIMIT 5")];
     return { buys, records: this.opsChatEvidence(question).slice(0, 10), readOnly: true, analystQuota: this.analystQuota() };
+  }
+
+  private roster(projection: FundProjection) {
+    // Only the current generation can run. Reconciliation belongs to the coordinator.
+    const rows = [...this.sql.exec(`
+      SELECT a.agent_id, a.display_name, a.model, a.role, a.kind, a.created_at,
+             a.mandate_revision, a.permitted_actions_json, m.admitted_at,
+             CASE WHEN m.resigned_at IS NULL AND m.voting=1 THEN 1 ELSE 0 END AS voting,
+             (SELECT occurred_at FROM events WHERE actor=a.agent_id
+                AND kind IN ('founder_turn_completed','member_turn_completed')
+                ORDER BY seq DESC LIMIT 1) AS last_turn,
+             j.kind AS next_kind, j.due_ms AS next_due, j.status AS next_status
+      FROM runtime_agents a
+      LEFT JOIN members m ON m.member_id=a.agent_id AND m.resigned_at IS NULL
+      LEFT JOIN runtime_jobs j ON j.job_id=(
+        SELECT q.job_id FROM runtime_jobs q WHERE q.actor_id=a.agent_id AND q.generation=?
+          AND q.kind IN ('member_turn','candidate_turn','ballot_turn','helper_turn')
+          AND q.status IN ('pending','leased')
+        ORDER BY q.due_ms,q.job_id LIMIT 1
+      )
+      WHERE a.active=1 ORDER BY a.created_at,a.agent_id LIMIT 129`, projection.generation)];
+    return {
+      asOf: isoNow(), truncated: rows.length > 128,
+      agents: rows.slice(0, 128).map(({ permitted_actions_json, ...row }) => ({
+        ...row, actions: safeStringArray(String(permitted_actions_json)),
+      })),
+    };
   }
 
   private messagingStatus() {
