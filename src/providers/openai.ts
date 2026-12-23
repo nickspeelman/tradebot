@@ -44,6 +44,7 @@ export class OpenAIAdapter {
     readonly idempotencyKey: string;
     readonly maxOutputTokens: number;
     readonly schema: Readonly<Record<string, unknown>>;
+    readonly purpose?: "owner_message";
   }): Promise<OpenAIResponse> {
     assertProtectedPurpose(options.invocation.instructions);
     if (!/^[-A-Za-z0-9_:]{8,128}$/.test(options.idempotencyKey)) throw new Error("INVALID_IDEMPOTENCY_KEY");
@@ -56,7 +57,7 @@ export class OpenAIAdapter {
       reasoning: { effort: "low" },
       tools: [],
       store: false,
-      text: { format: { type: "json_schema", name: "tradebot_actions", strict: true, schema: options.schema } },
+      text: { format: { type: "json_schema", name: options.purpose ?? "tradebot_actions", strict: true, schema: options.schema } },
     });
     if (options.invocation.path === "founder" && new TextEncoder().encode(body).length > 38_000) {
       throw new Error("FOUNDER_INPUT_LIMIT");

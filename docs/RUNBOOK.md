@@ -139,5 +139,15 @@ To rotate deployment access, replace the same two `tradebot-production` secrets,
 
 Record the commit, workflow URLs, commands actually run, browser widths, Pages/Worker URLs, bindings, migration version, DNS/TLS status, Access anonymous/owner observations, provider calls, measured fixture counts and cost estimate. State separately: local tests, deterministic simulation, deployed build, external verification, owner setup omissions, activation (`NOT_STARTED` until owner Start) and publication (`disabled` until owner opt-in). Explicitly state whether any paid call, broker configuration write or paper order occurred.
 
+## Private conversations and record searches
+
+**Message an agent** lets you select Astra or another active agent and press **Send message**. The coordinator supplies the agent's identity, role, mandate description, shared purpose and bounded records. Each reply is a separate conversation turn using that agent's assigned model. It carries no operational powers, creates no work and never counts as a reflection. Agents can decline. Pause and stop block dispatch and invalidate late replies.
+
+Each tab keeps separate threads for each recipient. Refresh clears the visible threads. Up to three prior exchanges accompany a message, truncated to 480 characters per entry. Requests go to the assigned provider. The coordinator retains a private response for duplicate protection and records dispatch metadata. Keep credentials out of messages.
+
+All recipients share one separate $1 owner allowance per UTC month using existing credentials. The firm retains its own $1 cap. Neither the portfolio nor firm model meters pay for these conversations. Five percent stays in reserve. A request may be declined with money left if the maximum cost exceeds the remaining routine allowance. Missing usage and uncertain calls retain the maximum charge or hold. No automatic retries. Workers AI recipients also have a separate 2,500 daily neuron ceiling shared across owner messages and count conservatively at list price. The underlying provider account is shared. Sending is unavailable during the final two minutes of the UTC day.
+
+**Ask operations** still uses the firm's shared Workers AI allowance. Each request needs 300 neurons under the routine ceiling (2,375 at default settings). The dashboard shows the local reset time. If capacity is insufficient, it returns matching saved records and up to five recent paper buy fills for the whole firm without inference. Use **Search records without AI** at any time, including during a pause. A missing fill does not rule out an outstanding order or unreconciled broker activity.
+
 If Ask operations displays `OPS_CHAT_RESPONSE_REJECTED`, expand **View related records without analyst interpretation** to inspect up to six redacted summaries. The console retains the draft for manual editing. The second code identifies the failed validation check. The rejected answer is discarded. Only the record IDs supplied on that turn can be cited, and the console displays their original ledger IDs.
 

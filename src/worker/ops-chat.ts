@@ -154,7 +154,7 @@ export function opsChatSchema(ids: readonly string[]) {
   };
 }
 
-export function decodeOpsAnswer(raw: unknown, sources: ReadonlyMap<string, string>): OpsChatAnswer {
+export function structuredReply(raw: unknown): unknown {
   if ((JSON.stringify(raw)?.length ?? Infinity) > 64000) throw new Error("OPS_CHAT_SIZE_INVALID");
   function record(input: unknown): Record<string, unknown> {
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("OPS_CHAT_FORMAT_INVALID");
@@ -179,8 +179,23 @@ export function decodeOpsAnswer(raw: unknown, sources: ReadonlyMap<string, strin
     if (messages.length === 1 && messages[0]?.type === "message" && Array.isArray(parts) &&
         parts.length === 1 && record(parts[0]).type === "output_text") content = record(parts[0]).text;
   }
-  const answer = parseOpsChatAnswer(parse(content), new Set(sources.keys()));
+  return parse(content);
+}
+
+export function decodeOpsAnswer(raw: unknown, sources: ReadonlyMap<string, string>): OpsChatAnswer {
+  const answer = parseOpsChatAnswer(structuredReply(raw), new Set(sources.keys()));
   return { ...answer, citations: answer.citations.map(c => ({ ...c, sourceId: sources.get(c.sourceId)! })) };
+}
+
+export const agentReplySchema = {
+  type: "object", additionalProperties: false, required: ["reply"],
+  properties: { reply: { type: "string" } },
+};
+
+export function parseAgentReply(raw: unknown): string {
+  const value = structuredReply(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).join(",") !== "reply") throw new Error("INVALID_REPLY");
+  return redactSensitiveText(boundedText((value as Record<string, unknown>).reply, "INVALID_REPLY", 4000));
 }
 
 export function parseOpsChatAnswer(value: unknown, allowedSourceIds: ReadonlySet<string>): OpsChatAnswer {

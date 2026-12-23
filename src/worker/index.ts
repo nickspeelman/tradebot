@@ -72,6 +72,8 @@ function internalPath(url: URL): string | null {
     "/admin/api/quarantine-tool": "/internal/quarantine-tool",
     "/admin/api/recover-governance": "/internal/recover-governance",
     "/admin/api/ops-chat": "/internal/ops-chat",
+    "/admin/api/records-search": "/internal/records-search",
+    "/admin/api/agent-message": "/internal/agent-message",
   };
   const target = map[pathname];
   if (!target) return null;

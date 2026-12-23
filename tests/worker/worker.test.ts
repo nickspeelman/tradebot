@@ -1,9 +1,75 @@
 import { env, exports } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { OpenAIAdapter } from "../../src/providers/openai";
 import { FundCoordinator } from "../../src/worker/index";
 
 describe("Worker release boundary", () => {
+  it("isolates direct replies from the experiment, guards duplicates, pauses and owner limits", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("owner-conversation"));
+    await stub.fetch("https://fund.internal/internal/status");
+    await runInDurableObject(stub, async (_instance, state) => {
+      const sql = state.storage.sql;
+      const now = new Date().toISOString();
+      sql.exec("UPDATE fund_state SET status='RUNNING',generation=1,run_id='test-run'");
+      sql.exec("INSERT INTO runtime_agents(agent_id,kind,display_name,model,status,role,mandate_revision,permitted_actions_json,active,created_at,updated_at) VALUES('astra-founder','member','Astra','gpt-6.3-astra','active','sole founder',1,'[]',1,?,?)", now, now);
+      const coordinator = new FundCoordinator(state, { ...env, OPENAI_API_KEY: "fake" });
+      const send = (key: string) => coordinator.fetch(new Request("https://fund.internal/internal/agent-message", {
+        method: "POST", headers: { "idempotency-key": key }, body: JSON.stringify({ recipient: "astra-founder", question: "How are you?" }),
+      })).then(r => r.json());
+      const mock = vi.spyOn(OpenAIAdapter.prototype, "createResponse").mockImplementation(async () => ({
+        id: "resp_1", status: "completed", usage: { input_tokens: 1000, output_tokens: 50 },
+        output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ reply: "I am considering a hold." }) }] }],
+      }));
+      try {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2027-01-06T17:00:00Z"));
+        const first = await send("message-01");
+        expect(first).toMatchObject({ recipient: "astra-founder", reply: "I am considering a hold.", charge: 10000000 });
+        expect(await send("message-01")).toEqual(first);
+        expect(mock).toHaveBeenCalledTimes(1);
+        expect(mock.mock.calls[0]?.[0]).toMatchObject({ model: "gpt-6.3-astra", invocation: { input: { permittedTools: [], trustedSnapshot: { participant: { id: "astra-founder", powers: [] } } } } });
+        expect([...sql.exec("SELECT meter,actual,reserved FROM resource_ledger")]).toEqual([{ meter: "owner_messages_nanodollars", actual: 10000000, reserved: 0 }]);
+        mock.mockImplementationOnce(async () => {
+          sql.exec("UPDATE fund_state SET status='PAUSED',generation=2");
+          return { id: "resp_2", status: "completed", output: [] };
+        });
+        expect(await send("message-02")).toMatchObject({ error: "MESSAGE_STALE" });
+        expect(await send("message-03")).toMatchObject({ error: "MESSAGING_PAUSED" });
+        sql.exec("UPDATE fund_state SET status='RUNNING',generation=3");
+        sql.exec("UPDATE resource_ledger SET actual=999999999");
+        expect(await send("message-04")).toMatchObject({ error: "MESSAGE_LIMIT" });
+        expect(mock).toHaveBeenCalledTimes(2);
+        expect([...sql.exec("SELECT * FROM model_turns")]).toHaveLength(0);
+      } finally { mock.mockRestore(); vi.useRealTimers(); }
+    });
+  });
+  it("uses the recipient's Workers AI model and independent meters, and refuses injected actions", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("owner-message-worker"));
+    await stub.fetch("https://fund.internal/internal/status");
+    await runInDurableObject(stub, async (_instance, state) => {
+      const sql = state.storage.sql;
+      const now = new Date().toISOString();
+      sql.exec("UPDATE fund_state SET status='RUNNING',generation=1,run_id='test-run'");
+      sql.exec("INSERT INTO runtime_agents(agent_id,kind,display_name,model,status,role,mandate_revision,permitted_actions_json,active,created_at,updated_at) VALUES('lee','member','Lee','@cf/openai/gpt-oss-20b','active','worker-member',2,'[]',1,?,?)", now, now);
+      const run = vi.fn().mockResolvedValueOnce({ response: { reply: "I decline." } }).mockResolvedValueOnce({ response: { reply: "Act", actions: [] } });
+      const coordinator = new FundCoordinator(state, { ...env, AI: { run } as unknown as typeof env.AI });
+      const send = (key: string) => coordinator.fetch(new Request("https://fund.internal/internal/agent-message", {
+        method: "POST", headers: { "idempotency-key": key }, body: JSON.stringify({ recipient: "lee", question: "Would you do this?" }),
+      })).then(r => r.json());
+      try {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2027-01-06T17:00:00Z"));
+        expect(await send("message-11")).toMatchObject({ reply: "I decline." });
+        expect(run.mock.calls[0]?.[0]).toBe("@cf/openai/gpt-oss-20b");
+        expect(await send("message-12")).toMatchObject({ error: "MESSAGE_REJECTED" });
+        expect([...sql.exec("SELECT meter FROM resource_ledger ORDER BY meter")].map(r => r.meter)).toEqual(["owner_messages_nanodollars", "owner_messages_neurons_daily"]);
+        sql.exec("UPDATE runtime_agents SET active=0");
+        expect(await send("message-13")).toMatchObject({ error: "AGENT_INACTIVE" });
+        expect(run).toHaveBeenCalledTimes(2);
+      } finally { vi.useRealTimers(); }
+    });
+  });
   it("recovers one documented schema rejection without repeating enrollment or releasing timeouts", async () => {
     const stub = env.FUND.get(env.FUND.idFromName("founder-retry-schema"));
     await stub.fetch("https://fund.internal/internal/status");
@@ -204,7 +270,7 @@ describe("Worker release boundary", () => {
       body: JSON.stringify({ question: "Explain the current operational hold.", history: [] }),
     }));
     expect(limited.status).toBe(429);
-    expect(await limited.json()).toMatchObject({ error: "OPS_CHAT_RESOURCE_UNAVAILABLE", state: "SETUP_HOLD" });
+    expect(await limited.json()).toMatchObject({ error: "OPS_CHAT_RESOURCE_UNAVAILABLE", state: "SETUP_HOLD", buys: [], analystQuota: { required: 300, available: 237 } });
     await runInDurableObject(stub, async (_instance, state) => {
       const row = [...state.storage.sql.exec<{ period: string; ceiling: number; actual: number; reserved: number }>(
         "SELECT period,ceiling,actual,reserved FROM resource_ledger WHERE meter='workers_ai_neurons_daily'",

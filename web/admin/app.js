@@ -246,7 +246,7 @@ function createSideNav() {
   const links = [
     ["briefing", "Briefing"], ...(mode === "production" ? [["report-history", "Report history"]] : []), ["performance", "Performance"], ["market", "Market comparison"],
     ["governance", "Governance"], ["ethics", "Ethical decisions"], ["reflections", "Agent reflections"],
-    ...(mode === "production" ? [["ops-chat", "Ask operations"]] : []),
+    ...(mode === "production" ? [["ops-chat", "Ask operations"], ["agent-message", "Message an agent"]] : []),
     ["organization", "Organization"], ["tools", "Tool registry"], ["evidence", "Evidence"]
   ];
   for (const [id, label] of links) nav.append(element("a", { text: label, attrs: { href: `#${id}` } }));
@@ -254,11 +254,91 @@ function createSideNav() {
   return aside;
 }
 
+const threads = new Map();
+function createAgentMessenger() {
+  const area = section("agent-message", "Message an agent", "Private conversation · no operational authority");
+  const info = state.productionStatus?.messaging;
+  if (!info?.agents?.length) {
+    area.append(element("p", { text: "No active agents are available." }));
+    return area;
+  }
+  const recipient = info.agents.find(a => a.agent_id === state.recipient) ?? info.agents[0];
+  const id = recipient.agent_id;
+  if (!threads.has(id)) threads.set(id, { draft: "", exchanges: [] });
+  const thread = threads.get(id);
+  const enabled = state.lifecycle === "RUNNING" && !state.sendingMessage;
+  const usd = n => "$" + (n / 1e9).toFixed(4);
+  area.append(element("p", { className: "chat-notice", text: `Owner budget · ${usd(info.remaining)} remaining of $1.00 for ${info.month} UTC across all agents. Separate from the firm. Each send reserves the maximum cost first and leaves a 5% buffer. Replies cannot direct the experiment.` }));
+  const form = element("form", { className: "chat-form" });
+  const select = element("select", { id: "recipient" });
+  select.disabled = Boolean(state.sendingMessage);
+  for (const a of info.agents) select.append(element("option", { text: a.display_name + " · " + a.role + " · " + a.agent_id, attrs: { value: a.agent_id } }));
+  select.value = id;
+  select.addEventListener("change", () => { state.recipient = select.value; renderProduction(); });
+  form.append(element("label", { text: "Recipient", attrs: { for: "recipient" } }), select,
+    element("p", { text: `${recipient.model} · Each message includes excerpts from your last three exchanges with this agent in this tab. Refreshing clears the conversation from view. Leave out secrets.` }));
+  const transcript = element("div", { className: "chat-transcript", attrs: { role: "log", "aria-label": "Agent conversation" } });
+  for (const exchange of thread.exchanges) {
+    for (const [name, text] of [["You", exchange.question], [recipient.display_name, exchange.reply]]) {
+      const bubble = element("article", { className: name === "You" ? "chat-message owner-message" : "chat-message analyst-message" });
+      bubble.append(element("p", { className: "chat-speaker", text: name }), element("p", { text }));
+      transcript.append(bubble);
+    }
+  }
+  form.append(transcript);
+  if (thread.error) form.append(element("p", { className: "chat-error", text: thread.error, attrs: { role: "alert" } }));
+  const input = element("textarea", { id: "direct-message", attrs: { rows: 3, maxlength: 2000, required: "", placeholder: "What are you working on right now?" } });
+  input.value = thread.draft;
+  input.disabled = !enabled;
+  input.addEventListener("input", () => { thread.draft = input.value; });
+  const send = element("button", { text: state.sendingMessage ? "Waiting for reply…" : "Send message", attrs: { type: "submit" } });
+  send.disabled = !enabled;
+  form.append(element("label", { text: "Message to " + recipient.display_name, attrs: { for: "direct-message" } }), input, send);
+  if (state.lifecycle !== "RUNNING") form.append(element("p", { text: "Messaging is available only while the experiment is running." }));
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (!enabled || state.sendingMessage || !question) return;
+    const history = thread.exchanges.slice(-3).flatMap(t => [{ role: "owner", text: t.question }, { role: "assistant", text: t.reply.slice(0, 2000) }]);
+    state.sendingMessage = true;
+    thread.error = "";
+    renderProduction();
+    try {
+      const response = await fetch("/admin/api/agent-message", {
+        method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), "X-Tradebot-CSRF": "1" },
+        body: JSON.stringify({ recipient: id, question, history })
+      });
+      const result = await response.json();
+      if (result.messaging) state.productionStatus.messaging = result.messaging;
+      if (response.ok && result.recipient === id && result.model === recipient.model && typeof result.reply === "string") {
+        thread.exchanges.push({ question, reply: result.reply });
+        if (thread.exchanges.length > 24) thread.exchanges.shift();
+        thread.draft = "";
+      } else {
+        thread.error = ({
+          MESSAGE_LIMIT: "The remaining monthly owner allowance cannot cover a full reply. No request was sent to the model.",
+          MESSAGE_DAILY_LIMIT: "The owner messaging neuron allowance resets at midnight UTC.",
+          DAY_ROLLOVER: "Please wait until midnight UTC for the new budget period.",
+          MESSAGE_STALE: "The experiment or recipient changed during the request. The reply was discarded.",
+          MESSAGE_REJECTED: "The reply failed validation. The call was accounted for.",
+          MESSAGING_PAUSED: "Messaging is paused.",
+          AGENT_INACTIVE: "This agent is no longer active. Refresh to update the recipient list."
+        })[result.error] ?? "No confirmed reply. Refresh to check the budget before sending again.";
+      }
+    } catch { thread.error = "Delivery is uncertain. No automatic retry. Refresh to check the budget."; }
+    finally { state.sendingMessage = false; renderProduction(); }
+  });
+  area.append(form);
+  return area;
+}
+
 function createOpsChat() {
   const area = section("ops-chat", "Ask operations", "Owner-requested, read-only analysis with record citations");
   area.append(element("p", { className: "chat-notice", text: "This helper can search the private operational record but cannot trade, vote, schedule work, change mandates, publish results or alter official reports. It will not infer unrecorded motives." }));
   const transcript = element("div", { className: "chat-transcript", attrs: { role: "log", "aria-live": "polite", "aria-label": "Operations chat transcript" } });
-  if (!state.opsChat.length && !state.opsChatError && !state.opsChatBusy) transcript.append(element("p", { className: "empty-chat", text: "No question has been sent. Asking a question is the only action that invokes the analyst." }));
+  const quota = state.productionStatus?.analystQuota;
+  if (quota) area.append(element("p", { text: `Shared Workers AI allowance · ${quota.available} neurons available for routine work. Each analyst request needs ${quota.required}. Resets ${new Date(quota.resetAt).toLocaleString()} local time. Records search uses no AI.` }));
   for (const exchange of state.opsChat) {
     const owner = element("article", { className: "chat-message owner-message" });
     owner.append(element("p", { className: "chat-speaker", text: "You" }), element("p", { text: exchange.question }));
@@ -288,8 +368,14 @@ function createOpsChat() {
   }
   area.append(transcript);
   if (state.opsChatError) area.append(element("p", { className: "chat-error", text: state.opsChatError, attrs: { role: "alert" } }));
+  if (state.opsBuys) {
+    area.append(element("h3", { text: "Latest recorded paper purchases · all agents" }));
+    if (!state.opsBuys.length) area.append(element("p", { text: "No paper buy fills are recorded yet. Pending orders and unreconciled activity may be missing." }));
+    for (const row of state.opsBuys) area.append(element("p", { text: `${row.occurred_at} · ${row.quantity} shares of ${row.symbol} at $${row.price}` }));
+  }
   if (state.opsChatRecords?.length) {
     const records = element("details");
+    records.open = Boolean(state.opsBuys);
     records.append(element("summary", { text: "View related records without analyst interpretation" }));
     for (const row of state.opsChatRecords) records.append(element("p", { text: `${row.id} — ${row.summary}` }));
     area.append(records);
@@ -300,7 +386,11 @@ function createOpsChat() {
   const input = element("textarea", { id: "ops-chat-question", attrs: { name: "question", rows: "4", maxlength: "2000", required: "", disabled: allowed && !state.opsChatBusy ? undefined : "", placeholder: allowed ? "What evidence explains the latest decision?" : "Chat inference is unavailable until the experiment is running and is disabled during pauses or terminal states." } });
   const submit = element("button", { text: state.opsChatBusy ? "Reviewing records…" : "Ask read-only analyst", attrs: { type: "submit", disabled: allowed && !state.opsChatBusy ? undefined : "" } });
   input.value = state.opsChatDraft ?? "";
-  form.append(label, input, submit);
+  input.disabled = Boolean(state.opsChatBusy);
+  input.addEventListener("input", () => { state.opsChatDraft = input.value; });
+  const search = element("button", { text: "Search records without AI", attrs: { type: "submit", value: "records" } });
+  search.disabled = Boolean(state.opsChatBusy);
+  form.append(label, input, submit, search);
   form.addEventListener("submit", submitOpsChat);
   area.append(form);
   return area;
@@ -310,11 +400,13 @@ async function submitOpsChat(event) {
   event.preventDefault();
   if (state.opsChatBusy) return;
   const form = event.currentTarget;
+  const recordsOnly = event.submitter?.value === "records";
   const question = String(new FormData(form).get("question") ?? "").trim();
   if (!question) return;
   state.opsChatBusy = true;
   state.opsChatDraft = question;
   state.opsChatRecords = [];
+  state.opsBuys = null;
   state.opsChatError = null;
   renderProduction();
   const history = state.opsChat.flatMap((exchange) => [
@@ -322,12 +414,19 @@ async function submitOpsChat(event) {
     { role: "assistant", text: exchange.response.answer.slice(0, 2000) }
   ]).slice(-6);
   try {
-    const response = await fetch("/admin/api/ops-chat", {
+    const response = await fetch(recordsOnly ? "/admin/api/records-search" : "/admin/api/ops-chat", {
       method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
       headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), "X-Tradebot-CSRF": "1", Accept: "application/json" },
-      body: JSON.stringify({ question, history })
+      body: JSON.stringify({ question, history: recordsOnly ? [] : history })
     });
     const payload = await response.json();
+    if (payload.analystQuota) state.productionStatus.analystQuota = payload.analystQuota;
+    if ((recordsOnly && response.ok) || payload.error === "OPS_CHAT_RESOURCE_UNAVAILABLE") {
+      state.opsChatRecords = payload.records ?? [];
+      state.opsBuys = payload.buys;
+      if (!response.ok) state.opsChatError = "The shared daily allowance cannot cover another analyst reply. Showing saved records instead. No model call was made.";
+      return;
+    }
     if (!response.ok) {
       if (payload.error === "OPS_CHAT_RESPONSE_REJECTED" && Array.isArray(payload.records)) state.opsChatRecords = payload.records;
       const code = [payload.error, payload.reason].filter(value => /^OPS_CHAT_[A-Z_]+$/.test(value)).join(" · ");
@@ -991,7 +1090,7 @@ function createProductionContent() {
   if (reflectionStories.length) reflections.append(storyList(reflectionStories));
   content.append(reflections);
 
-  content.append(createOpsChat());
+  content.append(createOpsChat(), createAgentMessenger());
 
   const organization = section("organization", "Organization timeline", "Deployment events are separate from cooperative decisions");
   const timeline = element("ol", { className: "timeline" });

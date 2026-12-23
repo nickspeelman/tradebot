@@ -148,6 +148,10 @@ test("production reads render chart, report history, participant costs and weekl
     }
     if (url.pathname === "/admin/api/status") return route.fulfill({ json: {
       schemaVersion: 1, status: "RUNNING", revision: 3, generation: 1, runId: "run-dashboard-test",
+      messaging: { month: "2027-01", remaining: 1000000000, agents: [
+        { agent_id: "astra-founder", display_name: "Astra", model: "gpt-6.3-astra", role: "Founder" },
+        { agent_id: "lee", display_name: "Lee", model: "@cf/openai/gpt-oss-20b", role: "Researcher" },
+      ] },
       updatedAt: "2027-01-06T21:02:00.000Z", startingBalanceUsd: "100000.00", publication: "disabled",
       publicationEligibility: { eligible: true, completedSessions: 2, reason: "RECONCILED_COMPLETED_SESSION_AVAILABLE" },
       balances: { settledCashUsd: "99950.00", unsettledSaleProceedsUsd: "20.00", reservedFundsUsd: "10.00", operatingCostHoldsUsd: "0.02", estimatedFeeHoldsUsd: "0.03", cashAvailableForPurchasesUsd: "99939.95", reportedBuyingPowerUsd: "199900.00" },
@@ -192,4 +196,17 @@ test("production reads render chart, report history, participant costs and weekl
   await page.getByText("View related records without analyst interpretation").click();
   await expect(page.getByText("event:1 — Founder proposed a hold.")).toBeVisible();
   expect(mutationRequests).toEqual(["POST /admin/api/ops-chat"]);
+  await page.route("**/admin/api/records-search", route => route.fulfill({ json: { records: [], buys: [] } }));
+  await page.getByRole("button", { name: "Search records without AI" }).click();
+  await expect(page.getByText(/No paper buy fills/)).toBeVisible();
+  await page.route("**/admin/api/agent-message", route => route.fulfill({ json: {
+    recipient: route.request().postDataJSON().recipient, model: "gpt-6.3-astra", reply: "A synthetic reply",
+  } }));
+  await page.getByLabel("Message to Astra").fill("What are your plans?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("A synthetic reply")).toBeVisible();
+  await page.getByLabel("Recipient", { exact: true }).selectOption("lee");
+  await expect(page.getByText("A synthetic reply")).toHaveCount(0);
+  await expect(page.getByLabel("Message to Lee")).toHaveValue("");
+  expect(mutationRequests.slice(1)).toEqual(["POST /admin/api/records-search", "POST /admin/api/agent-message"]);
 });

@@ -166,6 +166,8 @@ summary { color: var(--accent); cursor: pointer; font-size: .8rem; font-weight: 
 .chat-citations code { overflow-wrap: anywhere; }
 .empty-chat { color: var(--muted); font-size: .84rem; }
 .chat-form { display: grid; gap: .55rem; margin-top: 1rem; }
+.chat-form select { width: 100%; max-width: 36rem; min-width: 0; padding: .65rem; font: inherit; }
+.chat-form > *, #ops-chat details, #agent-message { min-width: 0; overflow-wrap: anywhere; }
 .chat-form label { font-size: .8rem; font-weight: 800; }
 .chat-form textarea { background: var(--white); border: 1px solid var(--ink); line-height: 1.5; max-width: 60rem; min-height: 7rem; padding: .75rem; resize: vertical; width: 100%; }
 .chat-form button { background: var(--ink); border: 1px solid var(--ink); color: white; cursor: pointer; font-weight: 750; justify-self: start; min-height: 2.75rem; padding: .65rem .9rem; }

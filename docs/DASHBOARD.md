@@ -56,6 +56,8 @@ All API paths in this table are on the Worker. Implement typed request and respo
 | `POST /admin/api/limits`, `/admin/api/windows` | Validated limits and future reservations. Changes are auditable and reversible. |
 | `POST /admin/api/reconcile`, `/admin/api/recover-governance` | Bounded read-only broker reconciliation or audited repair by replaying the latest valid ratified state. No human amendments or selection of an earlier majority. No automatic trading on recovery. |
 | `POST /admin/api/ops-chat` | Owner-triggered, idempotent, read-only Workers AI explanation over a relevance-ranked, category-preserving redacted dossier. Return a strict answer with at least one allowlisted record citation, limitations and confidence. No official report, retrospective verdict or operational effect. |
+| `POST /admin/api/records-search` | Accepts the chat question. Returns ranked redacted records, the five latest recorded buy fills across the cooperative and analyst quota without inference. Also returned with analyst quota errors. |
+| `POST /admin/api/agent-message` | Authenticated explicit send with recipient, question and optional history. While running only. Replies use the active recipient's own model and a separate owner allowance. No runtime effects or authority. |
 | `GET /admin/api/export` | Private streaming export with schema/version manifest and integrity information. |
 
 Mutations validate the exact Worker origin, CSRF protection, authenticated owner and content type. Use explicit errors for revision conflicts, held funds, stale data, budget refusals and incomplete setup. Invalid requests cannot wake the experiment. A double-click or a network replay must never start two founders.
