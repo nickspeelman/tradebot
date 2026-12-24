@@ -187,6 +187,7 @@ test("production reads render chart, report history, participant costs and weekl
     }
     if (url.pathname === "/admin/api/status") return route.fulfill({ json: {
       schemaVersion: 1, status: "RUNNING", revision: 3, generation: 1, runId: "run-dashboard-test",
+      continuity: { state: "running", nextCheck: "2027-01-07T15:00:00Z" },
       roster: { asOf: "2027-01-06T21:02:00Z", agents: [
         { agent_id: "astra-founder", display_name: "Astra", model: "gpt-6.3-astra", role: "Founder", kind: "member", voting: 1, admitted_at: "2027-01-01T13:00:00Z", last_turn: "2027-01-06T16:00:00Z", next_kind: "member_turn", next_due: Date.parse("2027-01-07T16:00:00Z"), mandate_revision: 2, actions: ["hold", "schedule_next_turn"] },
         { agent_id: "lee", display_name: "Lee", model: "@cf/openai/gpt-oss-20b", role: "Researcher", kind: "candidate", voting: 0, created_at: "2027-01-06T13:00:00Z", mandate_revision: 1, actions: [] },
@@ -252,6 +253,7 @@ test("production reads render chart, report history, participant costs and weekl
   await expect(page.getByText("A synthetic reply")).toHaveCount(0);
   await expect(page.getByLabel("Message to Lee")).toHaveValue("");
   const roster = page.locator("#roster");
+  await expect(roster).toContainText("Agent work is scheduled or in progress.");
   await expect(roster).toContainText("2 active · 1 voting member");
   await expect(roster).toContainText("No turn scheduled");
   await expect(roster).toContainText("No vote");
@@ -272,4 +274,14 @@ test("production reads render chart, report history, participant costs and weekl
   await expect(page.getByText("Coordinator schedule · No AI used")).toBeVisible();
   await expect(page.locator("#ops-chat")).toContainText("job:upcoming");
   await expect(page.locator("#ops-chat")).not.toContainText("2027-01-06T13:00:00.000Z");
+  for (const [state, label] of [["unscheduled", "No agent turn scheduled"], ["budget_exhausted", "Recovery budget exhausted"], ["dormant", "Intentionally dormant"]]) {
+    await page.route("**/admin/api/status", route => route.fulfill({ json: {
+      schemaVersion: 1, status: "RUNNING", revision: 4, runId: report.runId,
+      roster: { agents: [], asOf: "2027-01-06T21:02:00Z" },
+      continuity: { state, nextCheck: "2027-01-07T15:00:00Z", reviewAt: "2027-01-08T12:00:00Z" },
+    } }), { times: 1 });
+    await page.getByRole("button", { name: "Refresh roster" }).click();
+    await expect(page.locator("#control-status")).toContainText(label!);
+    await expect(roster).toContainText(label!);
+  }
 });

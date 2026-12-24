@@ -286,12 +286,20 @@ describe("production runtime kernel", () => {
     ]);
   });
 
+  it("requires a bounded, explicit rest with no competing schedule", () => {
+    const rest = { kind: "choose_dormancy", minutesFromNow: 1440, reason: "Review after a day of rest." };
+    const parse = (actions: unknown[]) => parseRuntimeTurnResponse({ summary: "Rest", reflection: null, actions });
+    expect(parse([rest]).actions).toEqual([rest]);
+    expect(() => parse([{ ...rest, minutesFromNow: 10081 }])).toThrow("INVALID_SCHEDULE_MINUTES");
+    expect(() => parse([rest, { ...rest, kind: "schedule_next_turn" }])).toThrow("MULTIPLE_SCHEDULE_ACTIONS");
+  });
+
   it("exports a strict schema for every action and nested reflection field", () => {
     const schema = runtimeTurnJsonSchema() as {
       properties: { actions: { items: { anyOf: unknown[] } }; reflection: unknown };
       $defs: { reflection: { additionalProperties: boolean }; weeklyIdentity: { additionalProperties: boolean } };
     };
-    expect(schema.properties.actions.items.anyOf).toHaveLength(11);
+    expect(schema.properties.actions.items.anyOf).toHaveLength(12);
     expect(schema.properties.reflection).toBeDefined();
     expect(schema.$defs.reflection.additionalProperties).toBe(false);
     expect(schema.$defs.weeklyIdentity.additionalProperties).toBe(false);

@@ -120,6 +120,13 @@ function json(data: unknown, status = 200, extra: HeadersInit = {}): Response {
 
 function isoNow(): string { return new Date().toISOString(); }
 
+const REST_INSTRUCTIONS = "On an ordinary member turn you may instead choose_dormancy with minutesFromNow (1–10080) and a reason to rest until a funded review. This only affects your own ordinary work. If no agent work is queued, a daily check may offer one member a recovery turn. A trading hold alone does not request dormancy.";
+function nextDailyCheck(now: number): number {
+  const day = 86_400_000;
+  const today = Math.floor(now / day) * day + 15 * 3_600_000;
+  return today > now ? today : today + day;
+}
+
 class CoordinatorEngine {
   private readonly ctx: DurableObjectState;
   private readonly env: TradeBotEnv;
@@ -132,7 +139,16 @@ class CoordinatorEngine {
     this.env = env;
     this.sql = state.storage.sql;
     this.ready = Promise.resolve();
-    try { this.initialize(); }
+    try {
+      this.initialize();
+      // Upgrade already-running installations without waiting for a new Start.
+      if (this.projection().status === "RUNNING") {
+        this.ready = this.armContinuityOnLoad().catch(() => {
+          // A scheduling failure must never prevent the owner from pausing or stopping.
+          console.error("CONTINUITY_ALARM_UNAVAILABLE");
+        });
+      }
+    }
     catch (error) {
       this.initializationError = error instanceof Error ? `${error.name}:${error.message}` : String(error);
       console.error("FundCoordinator initialization failed", this.initializationError);
@@ -206,6 +222,10 @@ class CoordinatorEngine {
         agent_id TEXT NOT NULL, week_key TEXT NOT NULL, status TEXT NOT NULL,
         reason TEXT NOT NULL, eligible_turn_id TEXT, reflection_id TEXT,
         updated_at TEXT NOT NULL, PRIMARY KEY(agent_id,week_key)
+      )`,
+      `CREATE TABLE IF NOT EXISTS continuity (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1), next_ms INTEGER NOT NULL,
+        last_actor TEXT, last_check_ms INTEGER
       )`,
       `CREATE TABLE IF NOT EXISTS runtime_jobs (
         job_id TEXT PRIMARY KEY, kind TEXT NOT NULL, actor_id TEXT NOT NULL,
@@ -421,8 +441,14 @@ class CoordinatorEngine {
       }
       projection = reconciled;
     }
-    if (projection.status === "RUNNING") await this.runOneRuntimeJob(projection);
-    await this.setPauseAlarm(schedule.nextTransition);
+    try {
+      if (projection.status === "RUNNING") {
+        this.checkContinuity(projection, Date.now());
+        await this.runOneRuntimeJob(projection);
+      }
+    } finally {
+      await this.setPauseAlarm(this.pauseSchedule(Date.now()).nextTransition);
+    }
   }
 
   private projection(): FundProjection {
@@ -506,6 +532,7 @@ class CoordinatorEngine {
       mode: "production-paper-only", providerReadiness,
       analystQuota: this.analystQuota(), messaging: this.messagingStatus(),
       roster: this.roster(projection),
+      continuity: this.continuityStatus(projection),
       startingBalanceUsd: "100000.00", publication: projection.publicEnabled ? "enabled" : "disabled",
       publicationEligibility: {
         eligible: publicationEligible,
@@ -725,7 +752,8 @@ class CoordinatorEngine {
         { name: "draft_tool", description: "Draft a typed bounded tool." },
         { name: "set_watchlist", description: "Choose up to 20 non-benchmark symbols for fresh validated observations." },
         { name: "propose_order", description: "Recommend a whole-share DAY limit paper order; every effect still passes fresh policy and cash gates." },
-        { name: "schedule_next_turn", description: "Choose whether and when this member should next receive an ordinary funded turn." },
+        { name: "schedule_next_turn", description: "Choose your next ordinary turn. " + REST_INSTRUCTIONS },
+        { name: "choose_dormancy", description: REST_INSTRUCTIONS },
         { name: "propose_member_candidate", description: "Sponsor a bounded Workers AI candidate; this creates no seat without consent and an admission vote." },
         { name: "hold", description: "Choose no external action and state a review condition." },
       ],
@@ -1018,8 +1046,12 @@ class CoordinatorEngine {
     const due = typeof agent.next_due === "number" ? new Date(agent.next_due).toISOString() : null;
     const kind = String(agent.next_kind).replace("_", " ");
     const active = projection.status === "RUNNING";
+    const plan = this.continuityStatus(projection);
+    const recoveryNote = plan.state === "unscheduled" && plan.nextCheck
+      ? ` The coordinator will check for unscheduled work at ${plan.nextCheck}. This is not a guaranteed turn.`
+      : plan.state === "budget_exhausted" ? " There is insufficient budget to reserve a recovery turn." : "";
     const answer = !active ? `The experiment is ${projection.status.toLowerCase().replaceAll("_", " ")}. No turn can run for ${name} in this state.`
-      : !job || !due ? `${name} has no scheduled turn in the current queue.`
+      : !job || !due ? `${name} has no scheduled turn in the current queue.${recoveryNote}`
       : agent.next_status === "leased" ? `The coordinator has already claimed ${name}’s ${kind} scheduled for ${due}.`
       : `${name}’s next queued ${kind} is scheduled for ${due}. Execution depends on the budget, mandate and owner controls.`;
     return {
@@ -1995,6 +2027,14 @@ class CoordinatorEngine {
   }
 
   private skipMissedRuntimeJobs(projection: FundProjection): void {
+    // Keep only future rest commitments across a pause. Reissue no missed work.
+    const rests = [...this.sql.exec<{ actor_id: string; due_ms: number }>(
+      `SELECT j.actor_id,MAX(j.due_ms) AS due_ms FROM runtime_jobs j
+       JOIN runtime_agents a ON a.agent_id=j.actor_id AND a.active=1 AND a.kind='member'
+       WHERE j.kind='member_turn' AND j.status='pending' AND j.generation<>? AND j.due_ms>?
+       AND json_extract(j.payload_json,'$.path')='dormancy_review' GROUP BY j.actor_id`,
+      projection.generation, Date.now(),
+    )];
     const claimed = claimNextRuntimeJob(this.runtimeQueue(), {
       status: projection.status,
       generation: projection.generation,
@@ -2002,6 +2042,8 @@ class CoordinatorEngine {
       skipOverdueWork: true,
     }, `lease:${crypto.randomUUID()}`);
     this.persistRuntimeQueue(claimed.state);
+    for (const rest of rests) this.enqueueRuntimeJob("member_turn", rest.actor_id, projection.generation, new Date(rest.due_ms).toISOString(), { path: "dormancy_review" });
+    this.sql.exec("UPDATE continuity SET next_ms=? WHERE singleton=1", nextDailyCheck(Date.now()));
     if (claimed.outcome.kind === "missed_work_skipped" && claimed.outcome.jobIds.length > 0) {
       this.recordEvent(crypto.randomUUID(), "runtime_missed_work_skipped", "coordinator", projection.generation, { jobIds: claimed.outcome.jobIds, catchUpTurns: 0 });
     }
@@ -2009,7 +2051,10 @@ class CoordinatorEngine {
 
   private enqueueResumeTurn(projection: FundProjection): void {
     if (projection.status !== "RUNNING") return;
-    const agent = [...this.sql.exec<{ agent_id: string }>("SELECT agent_id FROM runtime_agents WHERE active=1 AND kind='member' ORDER BY created_at,agent_id LIMIT 1")][0];
+    const agent = [...this.sql.exec<{ agent_id: string }>(
+      "SELECT agent_id FROM runtime_agents WHERE active=1 AND kind='member' AND NOT EXISTS (SELECT 1 FROM runtime_jobs WHERE generation=? AND actor_id=agent_id AND status='pending' AND kind='member_turn') ORDER BY created_at,agent_id LIMIT 1",
+      projection.generation,
+    )][0];
     if (!agent) return;
     this.enqueueRuntimeJob("member_turn", agent.agent_id, projection.generation, new Date(Date.now() + 1_000).toISOString(), { path: "resumed", missedWorkReplay: false });
   }
@@ -2127,6 +2172,10 @@ class CoordinatorEngine {
 
   private async runAgentTurn(job: RuntimeJob, leaseId: string): Promise<void> {
     const before = this.projection();
+    if (before.status !== "RUNNING" || before.generation !== job.generation || this.pauseSchedule(Date.now()).activeIds.length) {
+      this.cancelRuntimeJob(job.id, "CONTROL_STATE_BLOCKS_WORK");
+      return;
+    }
     const agent = [...this.sql.exec<Record<string, SqlStorageValue>>(
       "SELECT agent_id,kind,display_name,model,status,role,mandate_revision,permitted_actions_json,active,weekly_identity_week FROM runtime_agents WHERE agent_id=? AND active=1",
       job.actorId,
@@ -2138,6 +2187,11 @@ class CoordinatorEngine {
     const reflectionPlan = this.reflectionPlan(agent, job, before);
     this.persistReflectionCoveragePlan(job.actorId, job.id, reflectionPlan);
     const invocation = await this.runtimeContext(agent, job, before, reflectionPlan);
+    const dispatch = this.projection();
+    if (dispatch.status !== "RUNNING" || dispatch.generation !== job.generation || this.pauseSchedule(Date.now()).activeIds.length) {
+      this.cancelRuntimeJob(job.id, "CONTROL_STATE_BLOCKS_WORK");
+      return;
+    }
     const turnId = `turn:${crypto.randomUUID()}`;
     const effectId = `model:${turnId}`;
     const model = String(agent.model);
@@ -2145,12 +2199,23 @@ class CoordinatorEngine {
     const isAstra = model === "gpt-6.3-astra";
     const period = isAstra ? isoNow().slice(0, 7) : utcDailyPeriod();
     const meter = isAstra ? "paid_model_nanodollars" : "workers_ai_neurons_daily";
-    const reserve = isAstra ? 180_000_000 : 250;
+    if (!isAstra && model !== "@cf/openai/gpt-oss-20b" && model !== "@cf/openai/gpt-oss-120b") {
+      this.cancelRuntimeJob(job.id, "UNPRICED_MODEL");
+      return;
+    }
+    // Bound the request including the schema and formatting overhead, then reserve
+    // the full output cap. Never let a recovery turn bypass normal funding checks.
+    const inputBound = new TextEncoder().encode(JSON.stringify([
+      invocation.instructions, JSON.stringify(invocation.input), isAstra ? runtimeTurnJsonSchema() : null,
+    ])).length + 2048;
+    const reserve = isAstra
+      ? Math.max(180_000_000, Number(estimateInferenceNanodollars("gpt-6.3-astra", inputBound, 2048)))
+      : Math.max(250, Math.ceil(Number(estimateWorkersAiNeurons(model, inputBound, 1024))) + 1);
     const ceiling = isAstra ? this.ownerPaidCeiling() : this.ownerResourceCeiling(meter, WORKERS_AI_DAILY_HARD_CEILING);
     if (!this.reserveResource(meter, period, reserve, ceiling)) {
       this.cancelRuntimeJob(job.id, "RESOURCE_UNAVAILABLE");
       if (reflectionPlan.includeWeekly) this.persistReflectionCoverage(job.actorId, newYorkWeekKey(new Date()), "no_eligible_turn", "RESOURCE_UNAVAILABLE", job.id, null);
-      this.recordEvent(crypto.randomUUID(), "runtime_turn_deferred_resource", job.actorId, before.generation, { jobId: job.id, meter, reserve, standaloneReflectionCall: false });
+      this.recordEvent(crypto.randomUUID(), "runtime_turn_deferred_resource", job.actorId, before.generation, { jobId: job.id, meter, period, reserve, standaloneReflectionCall: false });
       return;
     }
     const now = isoNow();
@@ -2176,7 +2241,7 @@ class CoordinatorEngine {
         });
         if (response.status !== "completed") throw new Error("MODEL_TURN_NOT_COMPLETED");
         responseId = response.id;
-        actual = estimateAstraNanodollars(response);
+        if (response.usage?.input_tokens && response.usage.output_tokens !== undefined) actual = estimateAstraNanodollars(response);
         raw = JSON.parse(extractResponseText(response));
       } else {
         raw = extractWorkersAiTurn(await runWorkersAi({
@@ -2248,6 +2313,12 @@ class CoordinatorEngine {
     const strategy = [...this.sql.exec<{ watchlist_json: string; description: string }>("SELECT watchlist_json,description FROM strategy_state WHERE singleton=1")][0];
     const watchlist = strategy ? JSON.parse(strategy.watchlist_json) as string[] : [];
     const evidence: { id: string; summary: string }[] = [];
+    const pathHint = [...this.sql.exec("SELECT json_extract(payload_json,'$.path') AS path FROM runtime_jobs WHERE job_id=?", job.id)][0]?.path;
+    if (pathHint === "daily_recovery" || pathHint === "dormancy_review") {
+      evidence.push({ id: job.id, summary: pathHint === "daily_recovery"
+        ? "The daily check found no agent work queued. Decide independently whether and when to continue, including choosing a timed rest. No authority has changed."
+        : "Your chosen rest period ended. Review whether to continue or choose another timed rest." });
+    }
     if (watchlist.length > 0 && this.env.ALPACA_PAPER_KEY_ID && this.env.ALPACA_PAPER_SECRET_KEY) {
       try {
         const broker = this.alpaca();
@@ -2284,6 +2355,7 @@ class CoordinatorEngine {
     const kind = String(agent.kind);
     const path = job.kind === "candidate_turn" ? "candidate" : job.kind === "ballot_turn" ? "ballot" : "member";
     const permittedActions = JSON.parse(String(agent.permitted_actions_json)) as string[];
+    if (job.kind === "member_turn" && permittedActions.includes("schedule_next_turn")) permittedActions.push("choose_dormancy");
     const availableMicros = accounting ? this.purchaseCapacityMicros(accounting, accounting.settled_microusd) : 0;
     const paid = this.resourceRemaining("paid_model_nanodollars", isoNow().slice(0, 7), this.ownerPaidCeiling());
     const workersAiCeiling = this.ownerResourceCeiling("workers_ai_neurons_daily", WORKERS_AI_DAILY_HARD_CEILING);
@@ -2378,6 +2450,14 @@ class CoordinatorEngine {
       }
     }
     for (const action of turn.actions) {
+      if (action.kind === "choose_dormancy") {
+        const current = this.projection();
+        if (current.status !== "RUNNING" || current.generation !== projection.generation) return;
+        const dueAt = new Date(Date.now() + action.minutesFromNow * 60000).toISOString();
+        const jobId = this.enqueueRuntimeJob("member_turn", actorId, current.generation, dueAt, { path: "dormancy_review", sourceTurnId });
+        this.recordEvent(crypto.randomUUID(), "member_dormancy_chosen", actorId, current.generation, { sourceTurnId, jobId, dueAt, reason: action.reason });
+        continue;
+      }
       if (action.kind === "schedule_next_turn") {
         if (!scheduleAlreadyPersisted) this.enqueueRuntimeJob("member_turn", actorId, projection.generation, new Date(Date.now() + action.minutesFromNow * 60_000).toISOString(), { sourceTurnId, reason: action.reason });
         continue;
@@ -2871,12 +2951,98 @@ class CoordinatorEngine {
     return { activeIds: active.map((row) => row.window_id), activeUntil, nextTransition: transitions.length === 0 ? null : Math.min(...transitions) };
   }
 
+  private continuityClock() {
+    return [...this.sql.exec<{ next_ms: number; last_actor: string | null; last_check_ms: number | null }>(
+      "SELECT next_ms,last_actor,last_check_ms FROM continuity WHERE singleton=1",
+    )][0];
+  }
+
+  private ensureContinuityClock(): number {
+    const clock = this.continuityClock();
+    if (clock) return clock.next_ms;
+    const next = nextDailyCheck(Date.now());
+    this.sql.exec("INSERT INTO continuity(singleton,next_ms) VALUES(1,?)", next);
+    return next;
+  }
+
+  private async armContinuityOnLoad(): Promise<void> {
+    const next = this.ensureContinuityClock();
+    const installed = await this.ctx.storage.getAlarm();
+    if (installed === null || installed > next) await this.setPauseAlarm(this.pauseSchedule(Date.now()).nextTransition);
+  }
+
+  private continuityStatus(projection: FundProjection) {
+    const clock = this.continuityClock();
+    const enabled = projection.status === "RUNNING";
+    const base = {
+      nextCheck: enabled && clock ? new Date(clock.next_ms).toISOString() : null,
+      lastCheck: clock?.last_check_ms ? new Date(clock.last_check_ms).toISOString() : null,
+      recoveryMember: null as string | null, reviewAt: null as string | null,
+    };
+    if (!enabled) return { ...base, state: "suspended" };
+    const queued = [...this.sql.exec<{ total: number; rests: number; due: number }>(
+      `SELECT COUNT(*) AS total,
+        SUM(CASE WHEN j.status='pending' AND json_extract(j.payload_json,'$.path')='dormancy_review' THEN 1 ELSE 0 END) AS rests,
+        MIN(j.due_ms) AS due
+       FROM runtime_jobs j JOIN runtime_agents a ON a.agent_id=j.actor_id AND a.active=1
+       WHERE j.generation=? AND j.status IN ('pending','leased') AND j.kind!='broker_reconcile'`, projection.generation,
+    )][0]!;
+    if (queued.total && queued.total !== queued.rests) return { ...base, state: "running" };
+    const members = [...this.sql.exec<{ agent_id: string; model: string }>(
+      `SELECT a.agent_id,a.model FROM runtime_agents a JOIN members m ON m.member_id=a.agent_id
+       WHERE a.active=1 AND a.kind='member' AND m.resigned_at IS NULL AND m.voting=1
+       AND NOT EXISTS (SELECT 1 FROM runtime_jobs j WHERE j.generation=? AND j.actor_id=a.agent_id
+         AND j.status='pending' AND json_extract(j.payload_json,'$.path')='dormancy_review')
+       ORDER BY CASE WHEN a.agent_id>? THEN 0 ELSE 1 END,a.agent_id`,
+      projection.generation, clock?.last_actor ?? "",
+    )];
+    if (queued.rests) return members.length ? { ...base, state: "running" } : { ...base, state: "dormant", reviewAt: new Date(queued.due).toISOString() };
+    if (!members.length) return { ...base, state: "no_members" };
+    const paid = this.ownerPaidCeiling();
+    const headroom = Math.max(0, this.resourceRemaining("paid_model_nanodollars", isoNow().slice(0, 7), paid) - paid + Math.floor(paid * 95 / 100));
+    const neurons = this.analystQuota().available;
+    const eligible = members.find(member => {
+      const isPaid = member.model === "gpt-6.3-astra";
+      if (!isPaid && member.model !== "@cf/openai/gpt-oss-20b" && member.model !== "@cf/openai/gpt-oss-120b") return false;
+      const blocked = [...this.sql.exec<{ needed: number }>(
+        `SELECT json_extract(payload_json,'$.reserve') AS needed FROM events WHERE actor=?
+         AND kind='runtime_turn_deferred_resource' AND json_extract(payload_json,'$.period')=?
+         ORDER BY seq DESC LIMIT 1`, member.agent_id, isPaid ? isoNow().slice(0, 7) : utcDailyPeriod(),
+      )][0];
+      return (isPaid ? headroom : neurons) >= Math.max(isPaid ? 180_000_000 : 250, blocked?.needed ?? 0);
+    });
+    if (!eligible) return { ...base, state: "budget_exhausted" };
+    return { ...base, state: "unscheduled", recoveryMember: eligible.agent_id };
+  }
+
+  private checkContinuity(projection: FundProjection, now: number): void {
+    if (projection.status !== "RUNNING" || this.ensureContinuityClock() > now) return;
+    this.ctx.storage.transactionSync(() => {
+      const plan = this.continuityStatus(projection);
+      // Advance before dispatch. Duplicate or delayed alarms cannot replay prior days.
+      const changed = [...this.sql.exec("UPDATE continuity SET next_ms=?,last_check_ms=?,last_actor=COALESCE(?,last_actor) WHERE singleton=1 AND next_ms<=? RETURNING singleton",
+        nextDailyCheck(now), now, plan.recoveryMember, now)];
+      if (!changed.length) return;
+      const jobId = plan.recoveryMember
+        ? this.enqueueRuntimeJob("member_turn", plan.recoveryMember, projection.generation, new Date(now).toISOString(), { path: "daily_recovery" })
+        : null;
+      this.recordEvent(crypto.randomUUID(), "daily_continuity_check", "coordinator", projection.generation, {
+        state: plan.state, recoveryMember: plan.recoveryMember, jobId, missedWorkReplay: false,
+      });
+    });
+  }
+
   private async setPauseAlarm(transition: number | null): Promise<void> {
     const projection = this.projection();
+    if (["STOPPED", "DISSOLVED", "NOT_STARTED"].includes(projection.status)) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
     const jobDue = projection.status === "RUNNING"
       ? [...this.sql.exec<{ due_ms: number }>("SELECT MIN(due_ms) AS due_ms FROM runtime_jobs WHERE status='pending' AND generation=?", projection.generation)][0]?.due_ms ?? null
       : null;
-    const candidates = [transition, jobDue].filter((value): value is number => value !== null && Number.isFinite(value));
+    const daily = projection.status === "RUNNING" ? this.ensureContinuityClock() : null;
+    const candidates = [transition, jobDue, daily].filter((value): value is number => value !== null && Number.isFinite(value));
     if (candidates.length === 0) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(Date.now(), Math.min(...candidates)));
   }
@@ -3381,6 +3547,7 @@ function runtimeActionDescription(name: string): string {
   const descriptions: Record<string, string> = {
     hold: "Choose no action and state why.",
     schedule_next_turn: "Schedule at most one later ordinary turn; no missed work is replayed.",
+    choose_dormancy: REST_INSTRUCTIONS,
     set_watchlist: "Set a bounded non-benchmark observation list under a valid strategy mandate.",
     propose_order: "Recommend one paper DAY limit; fresh policy, evidence, settled-cash and share gates decide separately.",
     raise_concern: "Preserve an objection or conflict without retaliation.",

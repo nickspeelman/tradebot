@@ -240,3 +240,4 @@ summary { color: var(--accent); cursor: pointer; font-size: .8rem; font-weight: 
 @media (max-width: 700px) {
   #roster .section-heading { align-items: start; flex-direction: column; gap: .4rem; }
 }
+.status-pill.attention { background: #fff2cf; border-color: #b47b16; color: #694100; }

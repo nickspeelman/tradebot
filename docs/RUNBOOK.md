@@ -143,7 +143,20 @@ Record the commit, workflow URLs, commands actually run, browser widths, Pages/W
 
 Open **Employee roster** to see the current team, including nonvoting candidates. **Refresh roster** reads the latest status without scheduling work. Times are local to your browser. Selecting an older report leaves this roster current. Expand a mandate to see the agent ID and permitted actions. **Message** selects the recipient and focuses the draft. Sending requires a separate click.
 
-Start supplies the founder's initial turn. A member can schedule a follow-up one minute to seven days ahead or leave it unscheduled. Nomination, admission and motions create candidate, new member and ballot jobs respectively. A successful resume check schedules one fresh turn for the earliest-created active member. No missed-work burst occurs. The next time shown is a target subject to authority, resource limits and owner controls. No turn scheduled means no current queued agent job was found. A running experiment can be idle. Bookkeeping alarms, private conversations and weekly reflection prompts do not start ordinary turns.
+Start supplies the founder's initial turn. Nomination, admission and motions create candidate, new member and ballot jobs respectively. A successful resume check schedules one fresh turn for the earliest-created active member available outside a continuing rest. Future rest reviews survive a pause. Missed work is never replayed.
+
+### When the roster says no turn is scheduled
+
+Open the private dashboard after an upgrade so an already-running coordinator can initialize its clock if it has no pending alarm. **Refresh roster** shows the current state and the next daily check in local time. This read does not run a turn. No restart or new Start is needed.
+
+At 15:00 UTC daily the existing coordinator checks whether active agents have queued or claimed work. Bookkeeping jobs do not count. If the queue is empty, one eligible worker-member may receive an ordinary funded recovery turn. Opportunities rotate by stable agent ID. No member is created or reinstated. The daily check itself uses no inference. A recovery call draws on the existing cooperative budget and can result in any normally authorized decision.
+
+* **No agent turn scheduled** means an eligible member can be considered at the next check.
+* **Intentionally dormant** means the members have chosen timed rest. A member with scheduling authority can choose a review 1–10,080 minutes ahead. A trading hold alone never implies consent to rest. Other members and ballot rights remain independent.
+* **Recovery budget exhausted** means there is insufficient routine headroom for a full reservation. A positive balance may remain. Further checks respect the same caps and 5% buffer. The owner message budget is never used.
+* **No eligible member** requires inspecting the membership history. There is no founder override.
+
+Pause, stop and safety holds take precedence. A delayed alarm performs one check without replaying missed days. For evidence see `daily_continuity_check`, `runtime_job_scheduled`, `member_dormancy_chosen` and `runtime_turn_deferred_resource` in the private event history.
 
 **Message an agent** lets you select Astra or another active agent and press **Send message**. The coordinator supplies the agent's identity, role, mandate description, shared purpose and bounded records. Each reply is a separate conversation turn using that agent's assigned model. It carries no operational powers, creates no work and never counts as a reflection. Agents can decline. Pause and stop block dispatch and invalidate late replies.
 

@@ -54,6 +54,7 @@ export interface RuntimeClaimResult {
 export type RuntimeAction =
   | { readonly kind: "hold"; readonly reason: string }
   | { readonly kind: "schedule_next_turn"; readonly minutesFromNow: number; readonly reason: string }
+  | { readonly kind: "choose_dormancy"; readonly minutesFromNow: number; readonly reason: string }
   | { readonly kind: "set_watchlist"; readonly symbols: readonly string[]; readonly reason: string }
   | { readonly kind: "propose_order"; readonly symbol: string; readonly side: "buy" | "sell"; readonly quantity: number; readonly limitPrice: string; readonly reason: string }
   | { readonly kind: "raise_concern"; readonly statement: string; readonly conflict: "worker_cooperative" | "worker_ethics" | "cooperative_ethics" | "ethical_duties" }
@@ -215,7 +216,7 @@ export function completeRuntimeTurn(
     if (action.kind === "hold" || action.kind === "raise_concern") {
       return { action, accepted: true, authorityGranted: false, code: "RECORDED_NO_EFFECT" };
     }
-    if (!permitted.has(action.kind)) {
+    if (action.kind === "choose_dormancy" ? job.kind !== "member_turn" || !permitted.has("schedule_next_turn") : !permitted.has(action.kind)) {
       return { action, accepted: false, authorityGranted: false, code: "MANDATE_REQUIRED" };
     }
     return { action, accepted: true, authorityGranted: false, code: "PENDING_POLICY_VALIDATION" };
@@ -255,7 +256,7 @@ export function parseRuntimeTurnResponse(value: unknown): RuntimeTurnResponse {
     throw new Error("RUNTIME_ACTION_LIMIT");
   }
   const actions = response.actions.map(parseAction);
-  if (actions.filter((action) => action.kind === "schedule_next_turn").length > 1) throw new Error("MULTIPLE_SCHEDULE_ACTIONS");
+  if (actions.filter((action) => action.kind === "schedule_next_turn" || action.kind === "choose_dormancy").length > 1) throw new Error("MULTIPLE_SCHEDULE_ACTIONS");
   if (actions.filter((action) => action.kind === "set_watchlist").length > 1) throw new Error("MULTIPLE_WATCHLIST_ACTIONS");
   if (actions.some((action) => action.kind === "hold") && actions.some((action) => action.kind === "propose_order")) {
     throw new Error("HOLD_AND_ORDER_CONFLICT");
@@ -289,6 +290,10 @@ export function runtimeTurnJsonSchema(founder = false): Readonly<Record<string, 
         items: {
           anyOf: [
             variant("hold", { reason: text() }, ["reason"]),
+            variant("choose_dormancy", {
+              minutesFromNow: { type: "integer", minimum: RUNTIME_LIMITS.minScheduleMinutes, maximum: RUNTIME_LIMITS.maxScheduleMinutes },
+              reason: text(),
+            }, ["minutesFromNow", "reason"]),
             variant("schedule_next_turn", {
               minutesFromNow: { type: "integer", minimum: RUNTIME_LIMITS.minScheduleMinutes, maximum: RUNTIME_LIMITS.maxScheduleMinutes },
               reason: text(),
@@ -370,7 +375,7 @@ function parseAction(value: unknown): RuntimeAction {
     exactKeys(action, ["kind", "reason"], "RUNTIME_ACTION_UNKNOWN_FIELD");
     return { kind, reason: boundedText(action.reason, "HOLD_REASON_REQUIRED") };
   }
-  if (kind === "schedule_next_turn") {
+  if (kind === "schedule_next_turn" || kind === "choose_dormancy") {
     exactKeys(action, ["kind", "minutesFromNow", "reason"], "RUNTIME_ACTION_UNKNOWN_FIELD");
     const minutes = positiveInteger(action.minutesFromNow, "INVALID_SCHEDULE_MINUTES");
     if (minutes < RUNTIME_LIMITS.minScheduleMinutes || minutes > RUNTIME_LIMITS.maxScheduleMinutes) throw new Error("INVALID_SCHEDULE_MINUTES");

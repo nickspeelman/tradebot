@@ -104,6 +104,21 @@ function periodChange(fixture, period) {
   return fixture.expected?.[key] ?? comparisonFor(fixture, period)?.ending - comparisonFor(fixture, period)?.opening;
 }
 
+function continuityNotice() {
+  const plan = state.productionStatus?.continuity;
+  if (state.lifecycle !== "RUNNING" || !plan) return "";
+  const when = time => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const check = plan.nextCheck ? " Next check " + when(plan.nextCheck) + " local time." : "";
+  switch (plan.state) {
+    case "unscheduled": return "No agent turn scheduled. One member may receive a recovery turn." + check;
+    case "budget_exhausted": return "Recovery budget exhausted. No member can reserve a full turn." + check;
+    case "dormant": return "Intentionally dormant. Review scheduled for " + when(plan.reviewAt) + " local time.";
+    case "no_members": return "No eligible member. Recovery cannot create or reinstate a worker.";
+    case "running": return "Agent work is scheduled or in progress." + check;
+    default: return "";
+  }
+}
+
 function createSafetyPanel() {
   const panel = element("section", { className: "safety-panel", attrs: { "aria-label": "Current safety controls" } });
   const statusBox = element("div", { className: "status-line" });
@@ -131,7 +146,10 @@ function createSafetyPanel() {
       ? "Operator stop recorded. No runtime work can resume from this state."
       : mode === "offline-demo"
         ? "Offline demonstration. Controls below change fixture state only and contact no provider."
-        : `${state.productionStatus?.nextAction ?? "Authenticated owner controls are ready."}${readinessNote}`;
+        : continuityNotice() || `${state.productionStatus?.nextAction ?? "Authenticated owner controls are ready."}${readinessNote}`;
+  if (state.lifecycle === "RUNNING" && ["unscheduled", "budget_exhausted", "no_members"].includes(state.productionStatus?.continuity?.state)) {
+    pill.classList.add("attention");
+  }
   statusBox.append(pill, element("p", { className: "status-copy", text, attrs: { id: "control-status", role: "status", "aria-live": "polite" } }));
 
   const controls = element("div", { className: "control-row" });
@@ -227,7 +245,7 @@ async function handleControl(event) {
     state.pauseUntil = result.pauseUntil ?? result.until ?? null;
     if (state.productionStatus) state.productionStatus = { ...state.productionStatus, status: state.lifecycle, pauseUntil: state.pauseUntil, revision: result.revision ?? state.productionStatus.revision };
     if (action === "publication" && state.productionStatus) state.productionStatus.publication = result.enabled ? "enabled" : "disabled";
-    if (action === "start" && result.ok) {
+    if ((action === "start" || action === "resume") && result.ok) {
       state.readiness = null;
       await loadProductionPeriod(state.period);
       return;
@@ -287,6 +305,7 @@ function createRoster() {
   });
   header.append(summary, refresh);
   area.append(header);
+  if (continuityNotice()) area.append(element("p", { className: "chat-notice", text: continuityNotice() }));
   if (!people.length) {
     if (info) area.append(element("p", { text: "No active agents are recorded." }));
     return area;
@@ -330,7 +349,8 @@ function createRoster() {
   }
   const help = element("details", { className: "turn-guide" });
   help.append(element("summary", { text: "What triggers a turn?" }),
-    element("p", { text: "Start gives Astra the founding turn. An authorized agent can request its next turn between one minute and seven days ahead. It can also leave the next turn unscheduled." }),
+    element("p", { text: "Start gives Astra the founding turn. A member can schedule a turn or choose a rest with a review from one minute to seven days ahead." }),
+    element("p", { text: "At 15:00 UTC each day the coordinator checks for agent work. If none is queued or in progress, one eligible member can receive a funded recovery turn. Selection rotates. A trading hold alone does not request rest. Bookkeeping jobs do not prevent recovery." }),
     element("p", { text: "A nomination invites a candidate to respond. Admission schedules a first member turn. A motion invites eligible voters. After a successful resume check, the earliest-created active member gets one fresh turn." }),
     element("p", { text: "Queued times are targets. Budgets, mandates, pauses and stops still apply. Market open, account reconciliation, weekly reflection, dashboard visits and private messages do not automatically schedule ordinary turns." }));
   area.append(grid, help);

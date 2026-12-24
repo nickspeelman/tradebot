@@ -62,3 +62,4 @@ All API paths in this table are on the Worker. Implement typed request and respo
 | `GET /admin/api/export` | Private streaming export with schema/version manifest and integrity information. |
 
 Mutations validate the exact Worker origin, CSRF protection, authenticated owner and content type. Use explicit errors for revision conflicts, held funds, stale data, budget refusals and incomplete setup. Invalid requests cannot wake the experiment. A double-click or a network replay must never start two founders.
+The private status response includes `continuity` with state, nextCheck, lastCheck, reviewAt and recoveryMember. The roster and control panel distinguish scheduled work, voluntary rest, missing schedules, no eligible members, suspended checks and exhausted recovery headroom. Check times are UTC instants displayed in browser local time. They are separate from individual scheduled turns.

@@ -5,6 +5,94 @@ import { OpenAIAdapter } from "../../src/providers/openai";
 import { FundCoordinator } from "../../src/worker/index";
 
 describe("Worker release boundary", () => {
+  it("rotates the daily opportunity, ignores stale generations and suppresses checks during an owner pause", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("daily-rotation"));
+    await stub.fetch("https://fund.internal/internal/status");
+    await runInDurableObject(stub, async (_instance, state) => {
+      const sql = state.storage.sql;
+      const now = new Date().toISOString();
+      sql.exec("UPDATE fund_state SET generation=2,status='RUNNING',run_id='test'");
+      for (const actor of ["a", "b"]) {
+        sql.exec("INSERT INTO runtime_agents VALUES(?,'member',?,'@cf/openai/gpt-oss-20b','active','member',1,'[]',1,NULL,?,?)", actor, actor, now, now);
+        sql.exec("INSERT INTO members VALUES(?,?,'@cf/openai/gpt-oss-20b',?,NULL,1)", actor, actor, now);
+      }
+      sql.exec("INSERT INTO continuity(singleton,next_ms,last_actor) VALUES(1,?, 'a')", Date.now()+86400000);
+      sql.exec("INSERT INTO runtime_jobs VALUES('scheduled','member_turn','a',2,?,'pending',NULL,NULL,NULL,NULL,'{}',?,?)", Date.now()+3600000, now, now);
+      const run = vi.fn().mockResolvedValue({ response: JSON.stringify({ summary: "No action", actions: [], reflection: null }) });
+      const worker = new FundCoordinator(state, { ...env, AI: { run } as unknown as typeof env.AI });
+      const status = () => worker.fetch(new Request("https://fund.internal/internal/status")).then(r => r.json());
+      expect(await status()).toMatchObject({ continuity: { state: "running" } });
+      sql.exec("UPDATE continuity SET next_ms=0");
+      await worker.alarm();
+      expect(run).not.toHaveBeenCalled();
+      sql.exec("UPDATE runtime_jobs SET generation=1");
+      expect(await status()).toMatchObject({ continuity: { state: "unscheduled", recoveryMember: "b" } });
+      sql.exec("UPDATE continuity SET next_ms=0");
+      await worker.alarm();
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(await status()).toMatchObject({ continuity: { state: "unscheduled", recoveryMember: "a" } });
+      sql.exec("UPDATE continuity SET next_ms=0");
+      sql.exec("UPDATE fund_state SET status='PAUSED',generation=3");
+      sql.exec("INSERT INTO pause_windows(window_id,start_ms,end_ms,created_generation,created_at) VALUES('pause',?,?,3,?)", Date.now()-1000, Date.now()+3600000, now);
+      await worker.alarm();
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(await status()).toMatchObject({ continuity: { state: "suspended", nextCheck: null } });
+      await state.storage.deleteAlarm();
+    });
+  });
+  it("arms an existing running installation, recovers once, and respects a timed rest across restarts", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("daily-recovery"));
+    await stub.fetch("https://fund.internal/internal/status");
+    await runInDurableObject(stub, async (_instance, state) => {
+      const sql = state.storage.sql;
+      const now = new Date().toISOString();
+      sql.exec("UPDATE fund_state SET generation=2,status='RUNNING',run_id='test'");
+      sql.exec("INSERT INTO runtime_agents VALUES('astra-founder','member','Astra','gpt-6.3-astra','active','sole founder',1,?,1,NULL,?,?)", '["hold","schedule_next_turn"]', now, now);
+      sql.exec("INSERT INTO members VALUES('astra-founder','Astra','gpt-6.3-astra',?,NULL,1)", now);
+      sql.exec("INSERT INTO runtime_jobs VALUES('books','broker_reconcile','coordinator',2,?,'pending',NULL,NULL,NULL,NULL,'{}',?,?)", Date.now()+7*86400000, now, now);
+      const response = {
+        summary: "A voluntary rest.", actions: [{ kind: "choose_dormancy", minutesFromNow: 2880, reason: "Time to reflect." }],
+        reflection: {
+          workAssessment: "I reviewed scheduling.", ethicalAssessment: "I considered rest and future opportunities.",
+          nextPractice: "Review alternatives.", observationTrigger: "Next review.", remainingDisagreement: "None.", deferred: false,
+          weeklyIdentityPractice: { questionVersion: "weekly-identity-v1", status: "answered", kindOfThing: "Careful.", stepThisWeek: "Review a commitment." },
+        },
+      };
+      const mock = vi.spyOn(OpenAIAdapter.prototype, "createResponse").mockResolvedValue({
+        id: "resp_test", status: "completed", output: [], output_text: JSON.stringify(response), usage: { input_tokens: 1000, output_tokens: 500 },
+      });
+      try {
+        const create = () => new FundCoordinator(state, { ...env, OPENAI_API_KEY: "fake" });
+        let worker = create();
+        const status = () => worker.fetch(new Request("https://fund.internal/internal/status")).then(r => r.json());
+        expect(await status()).toMatchObject({ continuity: { state: "unscheduled", recoveryMember: "astra-founder" } });
+        expect(mock).not.toHaveBeenCalled();
+        const alarm = await state.storage.getAlarm();
+        expect(new Date(alarm!).toISOString()).toMatch(/T15:00:00.000Z$/);
+        sql.exec("UPDATE continuity SET next_ms=?", Date.now()-3*86400000);
+        await worker.alarm();
+        expect(mock).toHaveBeenCalledTimes(1);
+        expect(await status()).toMatchObject({ continuity: { state: "dormant", reviewAt: expect.any(String) } });
+        worker = create();
+        await worker.alarm();
+        sql.exec("UPDATE continuity SET next_ms=0");
+        await worker.alarm();
+        expect(mock).toHaveBeenCalledTimes(1);
+        expect([...sql.exec("SELECT actual,reserved FROM resource_ledger WHERE meter='paid_model_nanodollars'")]).toEqual([{ actual: 28000000, reserved: 0 }]);
+        expect([...sql.exec("SELECT * FROM events WHERE kind='member_dormancy_chosen'")]).toHaveLength(1);
+        expect([...sql.exec("SELECT * FROM events WHERE kind='daily_continuity_check'")]).toHaveLength(2);
+        sql.exec("UPDATE runtime_jobs SET status='cancelled' WHERE kind='member_turn'");
+        sql.exec("UPDATE resource_ledger SET actual=930000000");
+        sql.exec("UPDATE continuity SET next_ms=0");
+        await worker.alarm();
+        expect(await status()).toMatchObject({ continuity: { state: "budget_exhausted" } });
+        expect(mock).toHaveBeenCalledTimes(1);
+        sql.exec("UPDATE fund_state SET status='STOPPED'");
+        await worker.alarm();
+        expect(await state.storage.getAlarm()).toBeNull();
+      } finally { mock.mockRestore(); await state.storage.deleteAlarm(); }
+    });
+  });
   it("answers the founder scheduling question from current jobs without model dispatch or reservation", async () => {
     const stub = env.FUND.get(env.FUND.idFromName("schedule-answer"));
     await stub.fetch("https://fund.internal/internal/status");
