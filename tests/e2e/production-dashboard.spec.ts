@@ -236,7 +236,7 @@ test("production reads render chart, report history, participant costs and weekl
   await page.getByRole("button", { name: "Ask read-only analyst" }).click();
   await expect(page.getByText(/OPS_CHAT_CITATION_NOT_IN_DOSSIER/)).toBeVisible();
   await expect(question).toHaveValue("What did the founder propose?");
-  await page.getByText("View related records without analyst interpretation").click();
+  await expect(page.getByText("View related records without analyst interpretation")).toBeVisible();
   await expect(page.getByText("event:1 — Founder proposed a hold.")).toBeVisible();
   expect(mutationRequests).toEqual(["POST /admin/api/ops-chat"]);
   await page.route("**/admin/api/records-search", route => route.fulfill({ json: { records: [], buys: [] } }));
@@ -263,4 +263,13 @@ test("production reads render chart, report history, participant costs and weekl
   await expect(page.getByLabel("Message to Astra")).toBeFocused();
   await expect(page.getByText("A synthetic reply")).toBeVisible();
   expect(mutationRequests.slice(1)).toEqual(["POST /admin/api/records-search", "POST /admin/api/agent-message"]);
+  await page.route("**/admin/api/ops-chat", route => route.fulfill({ json: {
+    source: "schedule", dueAt: "2027-01-06T13:00:00.000Z", answer: "Astra’s next queued member turn is scheduled for 2027-01-06T13:00:00.000Z.",
+    citations: [{ sourceId: "job:upcoming", claim: "Current queue" }],
+  } }));
+  await question.fill("When is the founder's next scheduled turn?");
+  await page.getByRole("button", { name: "Ask read-only analyst" }).click();
+  await expect(page.getByText("Coordinator schedule · No AI used")).toBeVisible();
+  await expect(page.locator("#ops-chat")).toContainText("job:upcoming");
+  await expect(page.locator("#ops-chat")).not.toContainText("2027-01-06T13:00:00.000Z");
 });

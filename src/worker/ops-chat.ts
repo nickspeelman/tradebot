@@ -154,14 +154,25 @@ export function opsChatSchema(ids: readonly string[]) {
   };
 }
 
+// Only route narrow timing lookups. Questions about reasons or decisions need the analyst.
+export function nextTurnSubject(question: string): string | null {
+  const words = question.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").replace(/[?.!]+$/, "").trim();
+  const match = /^(?:(?:when is|when's|what is|what's|what time is|show me) )?(?:the )?(.{1,128}?)'s next (?:scheduled )?turn(?: scheduled(?: for)?)?$/.exec(words)
+    ?? /^(?:when (?:will|does|is)|what time (?:will|does)) (?:the )?(.{1,128}?) (?:scheduled to )?(?:act|run|wake up|take (?:its |their )?next turn)(?: next)?$/.exec(words)
+    ?? /^(?:(?:when is|what time is) )?(?:the )?next (?:scheduled )?turn for (?:the )?(.{1,128})$/.exec(words);
+  return match?.[1] ?? null;
+}
+
 export function structuredReply(raw: unknown): unknown {
   if ((JSON.stringify(raw)?.length ?? Infinity) > 64000) throw new Error("OPS_CHAT_SIZE_INVALID");
   function record(input: unknown): Record<string, unknown> {
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("OPS_CHAT_FORMAT_INVALID");
     const row = input as Record<string, unknown>;
-    if (row.error || row.success === false || row.refusal || row.incomplete_details ||
-        (row.finish_reason != null && row.finish_reason !== "stop") ||
-        (row.tool_calls != null && (!Array.isArray(row.tool_calls) || row.tool_calls.length))) {
+    if (row.error || row.success === false) throw new Error("OPS_CHAT_PROVIDER_ERROR");
+    if (row.refusal || row.type === "refusal" || row.finish_reason === "content_filter") throw new Error("OPS_CHAT_DECLINED");
+    if (row.finish_reason === "length" || row.finish_reason === "max_tokens") throw new Error("OPS_CHAT_OUTPUT_LIMIT");
+    if (row.tool_calls != null && (!Array.isArray(row.tool_calls) || row.tool_calls.length)) throw new Error("OPS_CHAT_UNEXPECTED_TOOL");
+    if (row.status === "incomplete" || row.incomplete_details || (row.finish_reason != null && row.finish_reason !== "stop")) {
       throw new Error("OPS_CHAT_INCOMPLETE");
     }
     return row;

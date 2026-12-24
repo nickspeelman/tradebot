@@ -5,6 +5,34 @@ import { OpenAIAdapter } from "../../src/providers/openai";
 import { FundCoordinator } from "../../src/worker/index";
 
 describe("Worker release boundary", () => {
+  it("answers the founder scheduling question from current jobs without model dispatch or reservation", async () => {
+    const stub = env.FUND.get(env.FUND.idFromName("schedule-answer"));
+    await stub.fetch("https://fund.internal/internal/status");
+    const due = "2027-01-06T13:00:00.000Z";
+    await runInDurableObject(stub, async (_instance, state) => {
+      const sql = state.storage.sql;
+      sql.exec("UPDATE fund_state SET generation=2,status='RUNNING',run_id='test'");
+      sql.exec("INSERT INTO runtime_agents VALUES('astra-founder','member','Astra','gpt-6.3-astra','active','sole founder',1,'[]',1,NULL,?,?)", due, due);
+      sql.exec("INSERT INTO runtime_jobs VALUES('upcoming','member_turn','astra-founder',2,?,'pending',NULL,NULL,NULL,NULL,'{}',?,?)", Date.parse(due), due, due);
+    });
+    const ask = async (path: string, key: string) => {
+      const response = await stub.fetch(new Request("https://fund.internal/internal/" + path, {
+        method: "POST", headers: { "idempotency-key": key },
+        body: JSON.stringify({ question: "When is the founder's next scheduled turn?" }),
+      }));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect(await ask("ops-chat", "schedule-1")).toMatchObject({ source: "schedule", dueAt: due, citations: [{ sourceId: "job:upcoming" }] });
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec("UPDATE runtime_jobs SET status='cancelled'");
+    });
+    expect(await ask("records-search", "schedule-2")).toMatchObject({ dueAt: null, answer: expect.stringContaining("no scheduled turn") });
+    await runInDurableObject(stub, async (_instance, state) => {
+      expect([...state.storage.sql.exec("SELECT * FROM resource_ledger")]).toHaveLength(0);
+      expect([...state.storage.sql.exec("SELECT * FROM provider_effects")]).toHaveLength(0);
+    });
+  });
   it("shows membership and completed turns independently of stale jobs, accounting and candidate status", async () => {
     const stub = env.FUND.get(env.FUND.idFromName("private-roster"));
     await stub.fetch("https://fund.internal/internal/status");

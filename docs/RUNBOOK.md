@@ -153,5 +153,7 @@ All recipients share one separate $1 owner allowance per UTC month using existin
 
 **Ask operations** still uses the firm's shared Workers AI allowance. Each request needs 300 neurons under the routine ceiling (2,375 at default settings). The dashboard shows the local reset time. If capacity is insufficient, it returns matching saved records and up to five recent paper buy fills for the whole firm without inference. Use **Search records without AI** at any time, including during a pause. A missing fill does not rule out an outstanding order or unreconciled broker activity.
 
-If Ask operations displays `OPS_CHAT_RESPONSE_REJECTED`, expand **View related records without analyst interpretation** to inspect up to six redacted summaries. The console retains the draft for manual editing. The second code identifies the failed validation check. The rejected answer is discarded. Only the record IDs supplied on that turn can be cited, and the console displays their original ledger IDs.
+Ask “When is the founder’s next scheduled turn?” using either button. A direct timing lookup reads the current roster and queue, shows the local time and cites the job or agent. It uses no model allowance. The answer is a snapshot. Ask again or refresh the roster to check for changes. A queued time is a target and does not guarantee a turn.
+
+If an analyst response fails validation, the console shows up to six redacted records and retains your draft. It discards partial replies and never retries automatically. An incomplete reply can still consume the reserved allowance. Only the record IDs supplied on that turn can be cited.
 

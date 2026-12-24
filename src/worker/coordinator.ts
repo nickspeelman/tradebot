@@ -45,6 +45,7 @@ import {
   opsChatAuthorityStillCurrent,
   opsChatStateAllowsInference,
   decodeOpsAnswer,
+  nextTurnSubject,
   agentReplySchema,
   parseAgentReply,
   opsChatSchema,
@@ -356,7 +357,7 @@ class CoordinatorEngine {
         let question: string;
         try { question = parseOpsChatBody(await request.json()).question; }
         catch { return json({ error: "OPS_CHAT_REQUEST_INVALID" }, 400); }
-        return json(this.recordMatches(question));
+        return json(this.turnLookup(question, this.projection()) ?? this.recordMatches(question));
       }
       if (request.method === "GET" && url.pathname === "/internal/public-summary") return this.publicSummary();
       if (request.method === "GET" && url.pathname === "/internal/events") return this.events(url);
@@ -975,14 +976,17 @@ class CoordinatorEngine {
 
   private roster(projection: FundProjection) {
     // Only the current generation can run. Reconciliation belongs to the coordinator.
-    const rows = [...this.sql.exec(`
+    const rows = [...this.sql.exec<{
+      agent_id: string; display_name: string; permitted_actions_json: string;
+      next_id: string | null; next_due: number | null; next_kind: string | null; next_status: string | null;
+    }>(`
       SELECT a.agent_id, a.display_name, a.model, a.role, a.kind, a.created_at,
              a.mandate_revision, a.permitted_actions_json, m.admitted_at,
              CASE WHEN m.resigned_at IS NULL AND m.voting=1 THEN 1 ELSE 0 END AS voting,
              (SELECT occurred_at FROM events WHERE actor=a.agent_id
                 AND kind IN ('founder_turn_completed','member_turn_completed')
                 ORDER BY seq DESC LIMIT 1) AS last_turn,
-             j.kind AS next_kind, j.due_ms AS next_due, j.status AS next_status
+             j.job_id AS next_id, j.kind AS next_kind, j.due_ms AS next_due, j.status AS next_status
       FROM runtime_agents a
       LEFT JOIN members m ON m.member_id=a.agent_id AND m.resigned_at IS NULL
       LEFT JOIN runtime_jobs j ON j.job_id=(
@@ -997,6 +1001,31 @@ class CoordinatorEngine {
       agents: rows.slice(0, 128).map(({ permitted_actions_json, ...row }) => ({
         ...row, actions: safeStringArray(String(permitted_actions_json)),
       })),
+    };
+  }
+
+  private turnLookup(question: string, projection: FundProjection) {
+    const subject = nextTurnSubject(question);
+    if (!subject) return null;
+    const roster = this.roster(projection);
+    const founder = ["founder", "astra", "astra-founder"].includes(subject);
+    const matches = roster.agents.filter(agent => founder ? agent.agent_id === "astra-founder"
+      : [agent.agent_id, agent.display_name].some(value => String(value).toLowerCase() === subject));
+    const agent = matches[0];
+    if (matches.length !== 1 || !agent || (roster.truncated && !founder)) return null;
+    const name = String(agent.display_name);
+    const job = agent.next_id;
+    const due = typeof agent.next_due === "number" ? new Date(agent.next_due).toISOString() : null;
+    const kind = String(agent.next_kind).replace("_", " ");
+    const active = projection.status === "RUNNING";
+    const answer = !active ? `The experiment is ${projection.status.toLowerCase().replaceAll("_", " ")}. No turn can run for ${name} in this state.`
+      : !job || !due ? `${name} has no scheduled turn in the current queue.`
+      : agent.next_status === "leased" ? `The coordinator has already claimed ${name}’s ${kind} scheduled for ${due}.`
+      : `${name}’s next queued ${kind} is scheduled for ${due}. Execution depends on the budget, mandate and owner controls.`;
+    return {
+      source: "schedule", answer, asOf: roster.asOf, dueAt: active ? due : null,
+      citations: [{ sourceId: active && job ? `job:${job}` : `agent:${agent.agent_id}`, claim: `Employee roster and current queue as of ${roster.asOf}` }],
+      limitations: [], readOnly: true, officialReport: false, analystQuota: this.analystQuota(),
     };
   }
 
@@ -1104,13 +1133,15 @@ class CoordinatorEngine {
   }
 
   private async opsChat(request: Request): Promise<Response> {
-    const projection = this.projection();
-    if (!opsChatStateAllowsInference(projection.status)) {
-      return json({ error: "OPS_CHAT_INFERENCE_NOT_ALLOWED", state: projection.status, deterministicReadsRemainAvailable: true }, 409);
-    }
     let parsed: ReturnType<typeof parseOpsChatBody>;
     try { parsed = parseOpsChatBody(await request.json<OpsChatBody>()); }
     catch { return json({ error: "OPS_CHAT_REQUEST_INVALID" }, 400); }
+    const projection = this.projection();
+    const lookup = this.turnLookup(parsed.question, projection);
+    if (lookup) return json(lookup);
+    if (!opsChatStateAllowsInference(projection.status)) {
+      return json({ error: "OPS_CHAT_INFERENCE_NOT_ALLOWED", state: projection.status, deterministicReadsRemainAvailable: true }, 409);
+    }
     const period = utcDailyPeriod();
     const meter = "workers_ai_neurons_daily";
     const reserve = this.analystQuota().required;
@@ -1153,7 +1184,7 @@ class CoordinatorEngine {
       untrustedAssignment: [
         "The authenticated owner asks:", parsed.question,
         "Return exactly one JSON object with keys answer, citations, limitations and confidence.",
-        "Keep the answer under 150 words. Give 1–4 citations as objects with sourceId (copy an id from relevantEvidence) and claim (a short string).",
+        "Answer in at most 75 words. Give 1–2 citations as objects with sourceId (copy an id from relevantEvidence) and claim (a short string).",
         "Use a string array for limitations ([] if none). Use low, medium or high for confidence. Separate proposed actions from confirmed outcomes.",
         "Explain recorded facts and already-recorded assessments. Do not invent motives, hidden reasoning, moral or performance verdicts, missing events, or operational authority.",
         "If evidence is incomplete or conflicting, say so in limitations. This is ad-hoc owner analysis, not an official report or retrospective judgment.",

@@ -420,15 +420,21 @@ function createOpsChat() {
   const area = section("ops-chat", "Ask operations", "Owner-requested, read-only analysis with record citations");
   area.append(element("p", { className: "chat-notice", text: "This helper can search the private operational record but cannot trade, vote, schedule work, change mandates, publish results or alter official reports. It will not infer unrecorded motives." }));
   const transcript = element("div", { className: "chat-transcript", attrs: { role: "log", "aria-live": "polite", "aria-label": "Operations chat transcript" } });
+  area.append(element("p", { text: "Ask when the founder’s next turn is scheduled to check the current queue without using AI." }));
   const quota = state.productionStatus?.analystQuota;
   if (quota) area.append(element("p", { text: `Shared Workers AI allowance · ${quota.available} neurons available for routine work. Each analyst request needs ${quota.required}. Resets ${new Date(quota.resetAt).toLocaleString()} local time. Records search uses no AI.` }));
   for (const exchange of state.opsChat) {
     const owner = element("article", { className: "chat-message owner-message" });
     owner.append(element("p", { className: "chat-speaker", text: "You" }), element("p", { text: exchange.question }));
     const analyst = element("article", { className: "chat-message analyst-message" });
+    const schedule = exchange.response.source === "schedule";
+    const when = exchange.response.dueAt;
+    const answer = schedule && when ? exchange.response.answer.replace(when, new Date(when).toLocaleString(undefined, {
+      dateStyle: "full", timeStyle: "long"
+    })) : exchange.response.answer;
     analyst.append(
-      element("p", { className: "chat-speaker", text: `Operations analyst · ${exchange.response.confidence ?? "unknown"} confidence` }),
-      element("p", { text: exchange.response.answer })
+      element("p", { className: "chat-speaker", text: schedule ? "Coordinator schedule · No AI used" : `Operations analyst · ${exchange.response.confidence ?? "unknown"} confidence` }),
+      element("p", { text: answer })
     );
     if (Array.isArray(exchange.response.citations) && exchange.response.citations.length > 0) {
       const citations = element("ul", { className: "chat-citations", attrs: { "aria-label": "Cited records" } });
@@ -458,7 +464,7 @@ function createOpsChat() {
   }
   if (state.opsChatRecords?.length) {
     const records = element("details");
-    records.open = Boolean(state.opsBuys);
+    records.open = true;
     records.append(element("summary", { text: "View related records without analyst interpretation" }));
     for (const row of state.opsChatRecords) records.append(element("p", { text: `${row.id} — ${row.summary}` }));
     area.append(records);
@@ -504,14 +510,27 @@ async function submitOpsChat(event) {
     });
     const payload = await response.json();
     if (payload.analystQuota) state.productionStatus.analystQuota = payload.analystQuota;
-    if ((recordsOnly && response.ok) || payload.error === "OPS_CHAT_RESOURCE_UNAVAILABLE") {
+    if ((recordsOnly && response.ok && payload.source !== "schedule") || payload.error === "OPS_CHAT_RESOURCE_UNAVAILABLE") {
       state.opsChatRecords = payload.records ?? [];
       state.opsBuys = payload.buys;
       if (!response.ok) state.opsChatError = "The shared daily allowance cannot cover another analyst reply. Showing saved records instead. No model call was made.";
       return;
     }
     if (!response.ok) {
-      if (payload.error === "OPS_CHAT_RESPONSE_REJECTED" && Array.isArray(payload.records)) state.opsChatRecords = payload.records;
+      if (payload.error === "OPS_CHAT_RESPONSE_REJECTED" && Array.isArray(payload.records)) {
+        state.opsChatRecords = payload.records;
+        const explanation = ({
+          OPS_CHAT_OUTPUT_LIMIT: "The analyst reached its reply length limit.",
+          OPS_CHAT_DECLINED: "The analyst declined to answer.",
+          OPS_CHAT_INCOMPLETE: "The analyst returned an unfinished reply.",
+          OPS_CHAT_UNEXPECTED_TOOL: "The analyst requested an unavailable tool.",
+          OPS_CHAT_PROVIDER_ERROR: "The provider reported an error."
+        })[payload.reason];
+        if (explanation) {
+          state.opsChatError = explanation + " Showing saved records below. No automatic retry or operational action was taken.";
+          return;
+        }
+      }
       const code = [payload.error, payload.reason].filter(value => /^OPS_CHAT_[A-Z_]+$/.test(value)).join(" · ");
       throw new Error(code || `HTTP ${response.status}`);
     }

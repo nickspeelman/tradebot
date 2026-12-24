@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildOpsChatDossier,
   decodeOpsAnswer,
+  nextTurnSubject,
+  structuredReply,
   opsChatSchema,
   opsChatAuthorityStillCurrent,
   opsChatStateAllowsInference,
@@ -12,6 +14,17 @@ import {
 } from "../../src/worker/ops-chat";
 
 describe("owner operations chat boundary", () => {
+  it("recognizes direct scheduling questions and separates incomplete outcomes", () => {
+    expect(nextTurnSubject("When is the founder's next scheduled turn?")).toBe("founder");
+    expect(nextTurnSubject("When is Astra’s next turn scheduled for?")).toBe("astra");
+    expect(nextTurnSubject("When will Lee wake up next?")).toBe("lee");
+    expect(nextTurnSubject("Why hasn't the founder scheduled a next turn?")).toBeNull();
+    expect(nextTurnSubject("Schedule a turn for the founder")).toBeNull();
+    expect(() => structuredReply({ finish_reason: "length" })).toThrow("OPS_CHAT_OUTPUT_LIMIT");
+    expect(() => structuredReply({ choices: [{ message: { refusal: "no" } }] })).toThrow("OPS_CHAT_DECLINED");
+    expect(() => structuredReply({ status: "incomplete" })).toThrow("OPS_CHAT_INCOMPLETE");
+    expect(() => structuredReply({ tool_calls: [{}] })).toThrow("OPS_CHAT_UNEXPECTED_TOOL");
+  });
   it("grounds structured and text responses only in transmitted records", () => {
     const sources = new Map([["E1", "event:founder"]]);
     const answer = { answer: "A hold was proposed.", citations: [{ sourceId: "E1", claim: "Proposed hold" }], limitations: [], confidence: "medium" };
