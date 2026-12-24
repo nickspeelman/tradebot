@@ -129,6 +129,12 @@ thead th { color: var(--muted); font-size: .7rem; letter-spacing: .04em; text-tr
 .history-card h3 { font-family: Georgia, serif; font-size: 1.15rem; font-weight: 400; margin: 0; }
 .history-card p { margin: 0; }
 .history-card button { justify-self: start; margin-top: .35rem; }
+.history-card[aria-current="true"] { border-left: 4px solid var(--accent); background: var(--accent-soft); }
+.history-card button:disabled { cursor: progress; opacity: .7; }
+#briefing { scroll-margin-top: 9rem; }
+.report-header.open-edition { background: var(--accent-soft); border-top: 4px solid var(--accent); padding: clamp(1rem, 3vw, 2rem); overflow-wrap: anywhere; }
+.open-edition a { display: inline-block; margin-top: 1rem; font-weight: 700; }
+.edition-summary > p { font-size: .9rem; }
 
 .case-grid { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .case-card { background: var(--white); border: 1px solid var(--line); border-top: 5px solid var(--accent); min-width: 0; padding: 1rem; }
@@ -203,7 +209,8 @@ summary { color: var(--accent); cursor: pointer; font-size: .8rem; font-weight: 
   .report-header { grid-template-columns: 1fr; }
   .return-block { text-align: left; }
   .metric-grid, .case-grid, .reflection-grid, .tool-registry, .evidence-list { grid-template-columns: 1fr; }
-  .period-tabs button { min-height: 2.75rem; padding-inline: .85rem; }
+  .period-tabs button { min-height: 2.75rem; padding-inline: .35rem; flex: 1; font-size: .85rem; }
+  #briefing { scroll-margin-top: 1rem; }
   .content { padding-inline: 1rem; }
   .chat-message { max-width: 100%; }
   th, td { padding: .65rem .45rem; }

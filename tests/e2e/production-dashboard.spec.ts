@@ -47,6 +47,45 @@ const report = {
   editionId: `sha256:${"a".repeat(64)}`,
 };
 
+test("opening current and older daily editions reveals a focused report and keeps the exact revision on refresh", async ({ page }) => {
+  const older = { ...report, editionId: "sha256:" + "b".repeat(64), observedThrough: "2027-01-05", headline: "Earlier saved edition", financial: null, marketComparison: { status: "unavailable" }, stories: [{ kind: "decision", summary: "The team deferred a purchase." }] };
+  const writes: string[] = [];
+  await page.route("**/admin/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() !== "GET") writes.push(request.method());
+    if (url.pathname === "/admin/") {
+      const original = await route.fetch();
+      return route.fulfill({ response: original, body: (await original.text()).replace('data-mode="offline-demo"', 'data-mode="production"'), contentType: "text/html" });
+    }
+    if (url.pathname === "/admin/api/status") return route.fulfill({ json: { schemaVersion: 1, status: "RUNNING", runId: report.runId } });
+    if (url.pathname === "/admin/api/costs") return route.fulfill({ json: { perParticipant: [] } });
+    if (url.pathname === "/admin/api/briefings/history") return route.fulfill({ json: { items: [report, older] } });
+    if (url.pathname === "/admin/api/briefings") return route.fulfill({ json: url.searchParams.has("date") ? { coverage: "none" } : url.searchParams.get("revision") === older.editionId ? older : report });
+    return route.continue();
+  });
+  await page.goto("/admin/#report-history");
+  const header = page.locator("#briefing");
+  await page.getByRole("button", { name: "Open this edition" }).first().click();
+  await expect(header).toBeFocused();
+  await expect(header).toBeInViewport();
+  await expect(header).toContainText("Open edition · Day report · 2027-01-06");
+  await expect(page.locator(".edition-summary")).toContainText("Closing equity");
+  await page.screenshot({ path: test.info().outputPath("edition.png") });
+  await page.getByRole("link", { name: "Back to report history" }).click();
+  await page.getByRole("button", { name: "Open this edition" }).click();
+  await expect(header).toContainText(older.headline);
+  await expect(page.locator(".edition-summary")).toContainText("The team deferred a purchase.");
+  expect(new URL(page.url()).searchParams.get("revision")).toBe(older.editionId);
+  await page.reload();
+  await expect(header).toContainText(older.headline);
+  await page.locator("#history-date-day").fill("2001-01-01");
+  await page.getByRole("button", { name: "Jump", exact: true }).click();
+  await expect(page.locator("#report-history [role=alert]")).toBeVisible();
+  await expect(header).toContainText(older.headline);
+  expect(writes).toEqual([]);
+});
+
 test("fresh installation shows setup even when all report endpoints are unavailable", async ({ page }) => {
   const reads: string[] = [];
   await page.route("**/admin/**", async route => {

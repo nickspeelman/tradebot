@@ -28,6 +28,8 @@ const state = {
   productionHistoryCursor: null,
   productionHistoryBusy: false,
   productionHistoryError: null,
+  readingEdition: false,
+  editionRequest: 0,
   readiness: null,
   opsChat: [],
   opsChatBusy: false,
@@ -948,8 +950,15 @@ function createProductionHistory() {
       element("p", { text: edition.financial ? `${signedMoney(edition.financial.economicChangeUsd)} after costs · ${edition.financial.economicReturnPct}%` : "No matched financial interval." }),
       element("p", { className: "source-id", text: `${edition.editionId ?? "unknown edition"} · cutoff ${edition.sourceSequenceCutoff ?? "unknown"}` })
     );
-    const open = element("button", { text: "Open this edition", attrs: { type: "button", "data-edition": edition.editionId ?? "" } });
-    open.addEventListener("click", () => void openProductionEdition({ revision: edition.editionId }));
+    const selected = state.readingEdition && edition.editionId === state.productionBriefing?.editionId;
+    if (selected) card.setAttribute("aria-current", "true");
+    const open = element("button", { text: selected ? "Return to open edition" : "Open this edition", attrs: { type: "button", "data-edition": edition.editionId ?? "" } });
+    open.addEventListener("click", () => {
+      if (selected) return focusEdition();
+      open.textContent = "Opening…";
+      open.disabled = true;
+      void openProductionEdition({ revision: edition.editionId });
+    });
     card.append(open);
     stack.append(card);
   }
@@ -963,24 +972,39 @@ function createProductionHistory() {
   return area;
 }
 
+function focusEdition() {
+  const header = document.querySelector("#briefing");
+  header?.focus({ preventScroll: true });
+  header?.scrollIntoView({ block: "start" });
+}
+
 async function openProductionEdition({ revision, date }) {
+  const request = ++state.editionRequest;
   const query = new URLSearchParams({ period: state.period });
   if (revision) query.set("revision", revision);
   if (date) query.set("date", date);
   try {
     const response = await fetch(`/admin/api/briefings?${query}`, { credentials: "same-origin", redirect: "error", cache: "no-store", headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    state.productionBriefing = await response.json();
+    const edition = await response.json();
+    if (request !== state.editionRequest) return;
+    if (!edition.editionId || edition.period !== state.period || (revision && edition.editionId !== revision)) throw new Error("Missing edition");
+    state.productionBriefing = edition;
+    state.productionHistoryError = null;
+    state.readingEdition = true;
     const linked = new URL(window.location.href);
     linked.searchParams.set("period", state.period);
-    if (revision) linked.searchParams.set("revision", revision); else linked.searchParams.delete("revision");
-    if (date) linked.searchParams.set("date", date); else linked.searchParams.delete("date");
+    linked.searchParams.set("revision", edition.editionId);
+    linked.searchParams.delete("date");
+    linked.hash = "briefing";
     window.history.replaceState(null, "", linked);
     renderProduction();
-    document.querySelector("#briefing")?.focus?.();
+    focusEdition();
   } catch {
-    state.productionHistoryError = "The selected persisted edition could not be opened. No runtime action was attempted.";
+    if (request !== state.editionRequest) return;
+    state.productionHistoryError = date ? "Could not find a saved edition on or before that date. Check the date and try again." : "Could not open the selected edition. Refresh the page and try again.";
     renderProduction();
+    document.querySelector("#report-history [role=alert]")?.scrollIntoView({ block: "center" });
   }
 }
 
@@ -1012,11 +1036,13 @@ function createProductionContent() {
   const stories = Array.isArray(briefing.stories) ? briefing.stories : [];
   const content = element("div", { className: "content", id: "period-report", attrs: { role: "tabpanel", "aria-labelledby": `period-${state.period}` } });
   const header = element("header", { className: "report-header", id: "briefing" });
+  header.tabIndex = -1;
+  header.setAttribute("aria-labelledby", "edition-headline");
   const title = element("div");
   title.append(
-    element("p", { className: "section-label", text: `${PERIOD_LABELS[state.period]} report · production` }),
-    element("h2", { text: briefing.headline ?? "No completed report is available yet." }),
-    element("p", { className: "report-meta", text: `As of ${briefing.asOf ?? status.updatedAt ?? "unknown"} · State ${state.lifecycle} · Coverage ${briefing.coverage ?? "none"}` })
+    element("p", { className: "section-label", text: state.readingEdition ? `Open edition · ${PERIOD_LABELS[state.period]} report · ${briefing.observedThrough}` : `${PERIOD_LABELS[state.period]} report · production` }),
+    element("h2", { id: "edition-headline", text: briefing.headline ?? "No completed report is available yet." }),
+    element("p", { className: "report-meta", text: `As of ${briefing.observedThrough ?? briefing.asOf ?? status.updatedAt ?? "unknown"} · Current state ${state.lifecycle} · Coverage ${briefing.coverage ?? "none"}` })
   );
   const result = element("div", { className: "return-block" });
   result.append(
@@ -1024,7 +1050,27 @@ function createProductionContent() {
     element("span", { text: financial ? `${financial.economicReturnPct}% after-cost return` : "No matched after-cost interval" })
   );
   header.append(title, result);
-  content.append(header, createPeriodTabs(), createProductionHistory());
+  const history = createProductionHistory();
+  content.append(header, createPeriodTabs());
+  if (state.readingEdition) {
+    header.classList.add("open-edition");
+    const back = element("a", { text: "Back to report history", attrs: { href: "#report-history" } });
+    title.append(back);
+    const summary = element("div", { className: "edition-summary" });
+    summary.append(element("p", { text: `Saved through ${briefing.observedThrough} · Source cutoff ${briefing.sourceSequenceCutoff}` }));
+    if (financial) {
+      const figures = element("dl", { className: "metric-grid" });
+      figures.append(
+        metric("Opening equity", money(financial.openingEconomicUsd), briefing.matchedStart),
+        metric("Closing equity", money(financial.endingEconomicUsd), briefing.matchedEnd),
+        metric("Gross change", signedMoney(financial.grossChangeUsd), "Before costs"),
+        metric("After-cost change", signedMoney(financial.economicChangeUsd), `${financial.economicReturnPct}% return`)
+      );
+      summary.append(figures);
+    } else summary.append(element("p", { text: "This edition has no matched financial interval." }));
+    if (stories.length) summary.append(element("h3", { text: "Recorded decisions and events" }), storyList(stories));
+    content.append(summary);
+  } else content.append(history);
 
   const overview = element("div", { className: "overview" });
   overview.append(
@@ -1032,15 +1078,15 @@ function createProductionContent() {
     element("p", { text: `Publication is ${status.publication ?? "disabled"}. A Start action will not publish results, and viewing this page does not wake an agent.` }),
     element("p", { text: "Run the bounded readiness check to inspect the dedicated paper account. Any restrictive account changes are disclosed before a separate explicit Start." })
   );
-  content.append(overview);
+  if (!state.readingEdition) content.append(overview);
 
-  const performance = section("performance", "Readiness and balances", "Production values remain unknown until an authorized read-only check");
+  const performance = section("performance", "Readiness and balances", "Current account status · independent of the selected report");
   const provider = status.providerReadiness ?? {};
   const balances = status.balances ?? {};
   const metrics = element("dl", { className: "metric-grid" });
   metrics.append(
     metric("Opening paper balance", money(status.startingBalanceUsd ?? "100000.00"), "Required only at first enrollment"),
-    metric("Economic equity", financial ? money(financial.endingEconomicUsd) : "Unavailable", financial ? `Gross ${money(financial.endingGrossUsd)}; operations ${money(financial.operationsUsd)}; fees ${money(financial.feesUsd)}` : "No completed reconciliation"),
+    metric("Report closing equity", financial ? money(financial.endingEconomicUsd) : "Unavailable", financial ? `Gross ${money(financial.endingGrossUsd)}; operations ${money(financial.operationsUsd)}; fees ${money(financial.feesUsd)}` : "No completed reconciliation"),
     metric("Cash available for purchases", balances.cashAvailableForPurchasesUsd === null || balances.cashAvailableForPurchasesUsd === undefined ? "Unavailable" : money(balances.cashAvailableForPurchasesUsd), "Lower of settled ledger and fresh broker cash, after reservations, economic costs and fee holds"),
     metric("Settled cash", balances.settledCashUsd === null || balances.settledCashUsd === undefined ? "Unavailable" : money(balances.settledCashUsd), "Preserved separately from unsettled proceeds"),
     metric("Reserved funds", money(balances.reservedFundsUsd ?? "0"), "Outstanding validated commitments and holds"),
@@ -1206,6 +1252,11 @@ function createProductionContent() {
     evidence.append(list);
   }
   content.append(evidence);
+  if (state.readingEdition) {
+    // Keep the archived report together ahead of history and present-day controls.
+    content.append(market, governance, ethics, reflections, organization, tools, evidence, history, performance,
+      content.querySelector("#roster"), content.querySelector("#ops-chat"), content.querySelector("#agent-message"));
+  }
   return content;
 }
 
@@ -1222,6 +1273,8 @@ function renderProduction() {
 }
 
 async function loadProductionPeriod(period, preserveDeepLink = false) {
+  ++state.editionRequest;
+  state.readingEdition = false;
   app?.setAttribute("aria-busy", "true");
   let stage = "loading owner status";
   try {
@@ -1270,6 +1323,7 @@ async function loadProductionPeriod(period, preserveDeepLink = false) {
       }
     }
     state.productionBriefing = await briefingResponse.json();
+    state.readingEdition = Boolean(state.productionBriefing.editionId && (briefingQuery.has("revision") || briefingQuery.has("date")));
     state.productionCosts = await costsResponse.json();
     const historyPayload = await historyResponse.json();
     state.productionHistory = Array.isArray(historyPayload.items) ? historyPayload.items : [];
@@ -1277,6 +1331,7 @@ async function loadProductionPeriod(period, preserveDeepLink = false) {
     state.productionHistoryError = null;
     stage = "displaying the report";
     renderProduction();
+    if (state.readingEdition && linked.hash === "#briefing") focusEdition();
   } catch {
     reportRoot?.replaceChildren();
     const container = element("section", { className: "content" });
